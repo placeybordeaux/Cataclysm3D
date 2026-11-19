@@ -10,6 +10,7 @@ import { aircraft } from '../render/vehicleAir';
 import { boatHull } from '../render/vehicleBoat';
 import { lightRig } from '../render/vehicleLight';
 import { legacyLook } from '../render/vehicleModel';
+import { deckWalk } from '../render/vehicleMesh';
 import { railCar } from '../render/vehicleRail';
 import { isCompactor } from '../render/vehicleRoller';
 import { armourHull } from '../render/vehicleTank';
@@ -34,7 +35,7 @@ export interface HangarDeps {
 
 type View = 'both' | 'before' | 'after';
 interface Row { id: string; name: string; group: string; len: number; wid: number; cx: number; cy: number }
-interface ShowOpts { view?: View; wreck?: boolean; water?: boolean; yaw?: number; pitch?: number; dist?: number }
+interface ShowOpts { view?: View; wreck?: boolean; walk?: boolean; water?: boolean; yaw?: number; pitch?: number; dist?: number }
 
 /** List order: the groups that got models, then everything else. */
 const GROUPS = ['Aircraft', 'Boats', 'Rail', 'Light rigs', 'Tankers', 'Reclassified', 'Unchanged'];
@@ -169,6 +170,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     const c = centres(r);
     if (st.view !== 'after') st.before = place(r, c.before, true);
     if (st.view !== 'before') st.after = place(r, c.after, false);
+    if (st.walk) deckWalk.v = st.after ?? st.before;
     if (!keepCamera) reframe(r);
     setWalk(false);
     refresh();
@@ -193,12 +195,15 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     }
     await stage(rowOf(id));
     for (const k of ['yaw', 'pitch', 'dist'] as const) if (o[k] !== undefined) orbit[k] = o[k]!;
+    if (o.walk !== undefined) setWalk(o.walk);
+    if (o.walk && o.yaw !== undefined) p.yaw = o.yaw;
     await frame();
   });
 
   /** Walk mode: the survivor stands in (or by) the new model so interiors and hidden roofs can be checked. */
   function setWalk(on: boolean): void {
     st.walk = on;
+    deckWalk.v = on ? st.after ?? st.before : null;
     renderer.rig.orbit = on ? null : orbit;
     renderer.rig.mode = 'first';
     const v = st.after ?? st.before;

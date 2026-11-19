@@ -380,7 +380,7 @@ class Plat {
   sheer: (x: number) => number = () => 0;
   /** Bulwark height above the sheer at x (lower toward a raised bow, so the helm sees over it). */
   bw: ((x: number) => number) | null = null;
-  constructor(c: Ctx, o: { bow: number; stern: number; sternInset?: number; bowLen?: number }) {
+  constructor(c: Ctx, o: { bow: number; stern: number; sternInset?: number; bowLen?: number; trim?: number }) {
     this.c0 = Math.round(c.xr + 0.5);
     this.n = Math.round(c.xf - c.xr);
     for (let i = 0; i < this.n; i++) {
@@ -413,7 +413,9 @@ class Plat {
         const lim = Math.max(0.03, (beam / 2) * Math.pow(d / T, 0.6));
         l = Math.max(l, Math.min(tipC - lim, r)); r = Math.min(r, Math.max(tipC + lim, l));
       }
-      this.zl.push(l); this.zr.push(r);
+      // `trim`: a slimmer hull than the grid (still inside it), never thinner than a sliver
+      const tr = Math.min(o.trim ?? 0, Math.max(0, (r - l) / 2 - 0.03));
+      this.zl.push(l + tr); this.zr.push(r - tr);
     }
   }
   get xr(): number { return this.xs[0]; }
@@ -1580,7 +1582,14 @@ function single(c: Ctx, kind: keyof typeof STYLES): Pose {
   const S = STYLES[kind], look = lookOf(c);
   // an outboard needs the transom's width of its cell to hang in
   const motorAft = S.open && c.v.parts.some((p) => isMotor(p) && p.mx === Math.round(c.xr + 0.5));
-  const P = new Plat(c, { bow: S.bow, stern: S.stern, sternInset: motorAft ? 0.24 : 0 });
+  // BN's launches are stubby (the police boat's hull is 5 x 4 cells). Where both outer rows are
+  // bare hull, with nothing fitted and nowhere to sit, the boat is drawn slimmer than its grid:
+  // the collision stays the cells, the model is inside them.
+  const rows = [...c.cells.values()].filter((q) => q.hull);
+  const y0 = Math.min(...rows.map((q) => q.y)), y1 = Math.max(...rows.map((q) => q.y));
+  const bare = (y: number) => rows.filter((q) => q.y === y).every((q) => q.ps.every(isHullPart));
+  const trim = kind === 'motorboat' && y1 - y0 >= 3 && bare(y0) && bare(y1) ? 0.6 : 0;
+  const P = new Plat(c, { bow: S.bow, stern: S.stern, sternInset: motorAft ? 0.24 : 0, trim });
   const barge = kind === 'barge';
   const st = hullStations(P, S, { bothEnds: barge, cf: barge ? 0.95 : 0.86, chine: barge ? 0.12 : 0.2 });
   monoHull(c, P, S, look, st);

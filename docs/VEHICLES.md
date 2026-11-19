@@ -572,7 +572,7 @@ keel / chine / sheer shell with an inner sole or deck, then fits out from the pa
 cell: bulwarks and cabin walls from boards, roofs into the roof batch, seats, helm, deck guns,
 outboards, oars, and a rig (square sail, Bermuda sloop, or three-masted square rig). Paint
 comes from the parts: wood planking, Coast Guard white with an orange slash, police blue, grey
-armed steel, bright plastic, orange rubber, black carbon. Dead floats show as staved-in
+armed steel, bright plastic, orange rubber, black carbon. A launch whose two outer rows are bare hull is drawn slimmer than its grid (`trim`). Dead floats show as staved-in
 patches and a dead sail leaves a stump. A cabin is a house standing on the hull: where
 BN's cabin walls are the hull's outermost cells, those cells are drawn as side deck and the
 wall goes on their inner edge (through their middle for a galleon's castle), so walls appear
@@ -660,7 +660,7 @@ bare) and as it is drawn now. Nothing is saved.
 | **1 2 3** | side by side / before only / after only |
 | **W** | spawn both as wrecks |
 | **O** | flood the pad: boats afloat, at their waterline |
-| **I** | walk inside the new model (WASD, drag to look): interiors, hidden roofs |
+| **I** | walk inside the new model (WASD, drag to look): interiors, hidden roofs. The eye stands on the drawn deck (`deckWalk` in `vehicleMesh.ts`; in play you board through stations, which place the eye) |
 
 `tools/hangar-shots.ts` captures the same views headless (`--group Boats`, `--changed`,
 `--view after`, `--wreck`, `--water`, `--yaw` / `--pitch`): see its header.
@@ -1187,6 +1187,8 @@ ridden bicycle's crank).
 - The LOD keeps the same skin (it's per vehicle, cheap).
 - Semi tractors and trailers are separate BN vehicles and aren't coupled: BN has no hitch, only
   the tow cable ("Towing" above), which works on them.
+- TODO: one walkable height per vehicle (`deckY`). The pirate ship draws a poop deck over its castle and the cutter a bridge on its house top, but you can't climb to either: stations, the eye and collision all assume a single deck. Needs per-cell deck heights and stairs / ladders as stations.
+- TODO: BN's launches are stubby (the police boat is 5 x 4 cells). Motor boats whose outer rows are bare hull are drawn 0.6 m slimmer a side, inside their cells; a properly long hull means changing the prototype's grid.
 - Aircraft don't animate (rotors and propellers stand still), and crashed helicopters that lost their rotor read as scorched hulls. Rail passengers placed by `chassisSeats` sit at the frame seat height (0.62 m), below the drawn carriage floor (about 0.8 m).
 - Bonnets never open (BN has no bonnet part); tailgates and shutters open as a hole.
 - The mirror shows a flat tint,

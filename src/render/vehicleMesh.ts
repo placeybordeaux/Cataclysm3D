@@ -34,6 +34,12 @@ import { hullYaw, turretAim, turretHooks } from '../game/turret';
 
 /** Standing eye above the floor at a deck station (the on-foot camera's EYE). */
 const STAND_EYE = 1.6;
+/**
+ * Debug (the vehicle hangar's walk mode): a vehicle the survivor may wander over freely, eye at
+ * standing height on its drawn deck. In play you only board through stations, which place the
+ * eye themselves; walking a 1.5 m ship's deck at ground eye height puts the camera in the hull.
+ */
+export const deckWalk: { v: Vehicle | null } = { v: null };
 
 // 3D meshes for vehicles, built from their parts mount by mount, as low-poly boxes wearing
 // small procedural pixel-art swatches (UltiCa's vp_* sprites are 3/4-view drawings for a
@@ -974,6 +980,11 @@ export class VehicleRenderer {
     this.placeRider(driving, station, now);
     rig.drive = driving ? this.driveView(driving) : null;
     rig.stationEye = station ? this.stationEye(station) : null;
+    const dw = !driving && !station ? deckWalk.v : null;
+    const dwe = dw ? this.entries.get(dw) : undefined;
+    if (dw && dwe && dwe.deckY !== null && this.system.at(Math.floor(p.x), Math.floor(p.y), p.z)?.v === dw) {
+      rig.stationEye = dw.z * LEVEL_HEIGHT - dwe.sink + Math.min(dwe.deckY + STAND_EYE, (dwe.roofY ?? Infinity) - 0.15);
+    }
     rig.stationWide = station?.cabin === 'crew';
     const own = station?.v ?? null;
     rig.stationOwn = own ? (tx, ty) => this.system.at(tx, ty, own.z)?.v === own : null;
