@@ -130,7 +130,10 @@ describe('boat models (vehicleBoat.ts)', () => {
       expect([id, b.min[1] < 0.08]).toEqual([id, true]);
       // within 30 cm of each end of the hull cells, and at least 60 % of the beam (a kayak is a slim thing in a 1 m cell)
       expect([id, b.min[0] < x0 - 0.2, b.max[0] > x1 + 0.2]).toEqual([id, true, true]);
-      expect([id, b.max[2] - b.min[2] > (y1 - y0 + 1) * (y1 === y0 ? 0.45 : 0.8)]).toEqual([id, true]);
+      // (the police launch is trimmed 0.6 m a side: its 5 x 4 grid would be a tub)
+      const slim = id === 'boat_motor_police' ? 1.2 : 0;
+      expect([id, b.max[2] - b.min[2] > (y1 - y0 + 1) * (y1 === y0 ? 0.45 : 0.8) - slim]).toEqual([id, true]);
+      if (slim) expect([id, b.max[2] - b.min[2] < y1 - y0 + 1 - slim + 0.3]).toEqual([id, true]);
     }
   });
 
