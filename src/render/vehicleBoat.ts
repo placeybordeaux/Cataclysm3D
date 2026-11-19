@@ -27,8 +27,18 @@ import type { TileFrame } from './textureSource';
 //    ring of tubes; FLOATS parts that are also the running gear a hovercraft skirt with a
 //    ducted fan at the engine; two bands of floats with a gap between a catamaran;
 //  - boards are the upperworks: half boards on the outside cells are bulwarks, cells under a
-//    roof (and the boards / glass / doors round them) a cabin or wheelhouse with its roof in
-//    the `roof` batch, a lone windscreen a console with a screen;
+//    hard roof (and the boards / glass / doors round them) a cabin with its roof in the `roof`
+//    batch, a cloth roof an awning on poles, a lone windscreen a console with a screen;
+//  - a cabin is a house standing ON the hull, not the hull's sides carried up: where BN's
+//    cabin walls are the hull's outermost cells, those cells are side deck with guard wires
+//    and the wall is on their inner edge (a ship's stern castle: through their middle, a
+//    balustraded gallery outside it), so the house is exactly the cells you can walk in.
+//    Cabin tops are cambered, two houses in a row step, a galleon's castle steps up to a
+//    poop with rails; a cutter carries a bridge, a funnel and a signal mast on its house top
+//    (dressing above head height: BN gives it one small wheelhouse);
+//  - working gear tells one hull from the next: rods and a landing net where there is a fridge
+//    for the catch, air tanks, a ladder and the diver-down flag where there is a cabin heater,
+//    a collection ramp for a SCOOP, bitts and cleats on a barge;
 //  - an engine in the stern column of a small boat is an outboard on the transom, WIND_POWERED
 //    parts a mast with sails (a Bermuda rig; square sails on three masts for a wooden ship
 //    with guns), MUSCLE_ARMS parts oars or a paddle, TURRET parts deck guns (a carriage
@@ -825,10 +835,15 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   const galleon = c.info.kind === 'galleon';
 
   // --- the house's plan, in quarter cells -------------------------------------------------
-  // A cabin wall cell on an inset house is cut by the wall through its middle: the quarter
-  // toward the cabin is indoors (roofed, at sole level), the rest is side deck.
+  // Every quarter of a cabin cell is indoors (roofed, at sole level) or out. On an inset house
+  // the wall cells that touch the hull's edge (the rim) are all outdoors: side deck, the wall
+  // on their inner edge, so the house is exactly the cells you can walk in. A ship's stern
+  // castle keeps more of the beam: its rim cells are cut through the middle. Any other wall
+  // cell between indoors and out is cut through its middle too (a bulkhead facing the deck).
+  // Walls are then drawn wherever indoors meets outdoors.
   const K = (x: number, y: number) => { const o = c.at(x, y); return !!o && o.hull && o.cabin; };
-  const inside = (q: Cell, sx: number, sy: number) => q.cabin && (!c.inset || !q.wall || (K(q.x + sx, q.y) && K(q.x, q.y + sy) && K(q.x + sx, q.y + sy)));
+  const rim = (q: Cell | undefined) => !!q && c.inset && !galleon && q.cabin && !!q.wall && (c.around(q).length < 8 || c.around(q).some((o) => !o.hull));
+  const inside = (q: Cell, sx: number, sy: number) => q.cabin && !rim(q) && (!c.inset || !q.wall || (K(q.x + sx, q.y) && K(q.x, q.y + sy) && K(q.x + sx, q.y + sy)));
   /** Quarter (sx, sy) of a cell as half-cell indices: it spans [i / 2, (i + 1) / 2] in x, j likewise in z. */
   const qi = (q: Cell, sx: number, sy: number): [number, number] => [2 * q.x + (sx > 0 ? 0 : -1), 2 * q.y + (sy > 0 ? 0 : -1)];
   const cellOfQ = (i: number, j: number) => c.at(Math.floor((i + 1) / 2), Math.floor((j + 1) / 2));
@@ -998,7 +1013,8 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     const paint = cabinPaint(kind === 'full' || kind === 'half' ? p : null), sill = deck + 0.92;
     if (!tp) {
       // nothing over it (a wreck): boards stand broken off, the glass is out
-      if (kind === 'full') c.slab(paint, A, B, fl, dead ? [deck + 0.7, deck + 0.35] : [deck + 1.5, deck + 1.25], TH, out, look.wallF);
+      const h = Math.min(1.5, S.roof);
+      if (kind === 'full') c.slab(paint, A, B, fl, dead ? [deck + h * 0.45, deck + h * 0.25] : [deck + h, deck + h * 0.85], TH, out, look.wallF);
       else if (kind !== 'door') c.slab(paint, A, B, fl, up(dead ? deck + 0.3 : sill), TH, out, look.wallF);
       return;
     }
@@ -1031,23 +1047,42 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
       jambs(deck);
     }
   };
-  /** A cabin wall cell drawn through its middle, toward the wall cells beside it (an inset house's sides, a bulkhead inside any cabin). */
+  /**
+   * A cabin wall cell's own lengths of wall, from its middle toward each side: where indoors
+   * meets outdoors across that line, or (a partition, both sides indoors) toward the wall
+   * cells beside it. A rim cell's wall is on its inner edges instead.
+   */
   const houseWall = (q: Cell) => {
+    const tops = (A: P2, B: P2): P2 | null => { const ta = roofAt(A[0], A[1]), tb = roofAt(B[0], B[1]); return ta !== null && tb !== null ? [ta, tb] : null; };
+    const off = TH / 2;
+    if (rim(q)) {
+      for (const [dx, dy] of DIRS) {
+        const o = c.at(q.x + dx, q.y + dy);
+        if (!o?.hull || !o.cabin) continue;
+        for (const g of [-1, 1]) {
+          if (!(dx ? inside(o, -dx, g) : inside(o, g, -dy))) continue;
+          const A: P2 = dx ? [q.x + dx * 0.5, q.y] : [q.x, q.y + dy * 0.5], B: P2 = dx ? [A[0], q.y + g * 0.5] : [q.x + g * 0.5, A[1]];
+          panel(q.wall!, q.wp!, A, B, tops(A, B), [-dx, 0, -dy], true, g < 0);
+        }
+      }
+      return;
+    }
     const nb = DIRS.map(([dx, dy]) => { const o = c.at(q.x + dx, q.y + dy); return !!o?.hull && !!o.wall && o.cabin; });
-    // alone, or the end of a run: carry on to the far edge so the run closes its cell
+    // a partition alone, or the end of a run: carry on to the far edge so the run closes its cell
     const count = nb.filter(Boolean).length;
     const run = (i: number) => nb[i] || (count === 0 && i >= 2) || (count === 1 && nb[i ^ 1]);
     for (let i = 0; i < 4; i++) {
-      if (!run(i)) continue;
       const [dx, dy] = DIRS[i];
+      const ins = [-1, 1].map((g) => (dx ? inside(q, dx, g) : inside(q, g, dy)));
+      // out of doors on both sides: not part of the house at all
+      if (!ins[0] && !ins[1]) continue;
+      if (ins[0] && ins[1] && !run(i)) continue;
       const A: P2 = [q.x, q.y], B: P2 = P.clip(q.x + dx * 0.5, q.y + dy * 0.5, 0.02);
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 0.05) continue;
-      // which side of this length is out of doors
-      const outs = [-1, 1].filter((g) => !(dx ? inside(q, dx, g) : inside(q, g, dy)));
-      const g = outs.length === 1 ? outs[0] : 1;
-      const out: V3 = dx ? [0, 0, g] : [g, 0, 0], off = TH / 2;
-      const ta = roofAt(A[0], A[1]), tb = roofAt(B[0], B[1]);
-      panel(q.wall!, q.wp!, [A[0] + out[0] * off, A[1] + out[2] * off], [B[0] + out[0] * off, B[1] + out[2] * off], ta !== null && tb !== null ? [ta, tb] : null, out, outs.length === 1, i === 0 || i === 2);
+      const ext = ins[0] !== ins[1], g = ext && !ins[0] ? -1 : 1;
+      const out: V3 = dx ? [0, 0, g] : [g, 0, 0];
+      const A2: P2 = [A[0] + out[0] * off, A[1] + out[2] * off], B2: P2 = [B[0] + out[0] * off, B[1] + out[2] * off];
+      panel(q.wall!, q.wp!, A2, B2, tops(A, B), out, ext, i === 0 || i === 2);
     }
   };
   /** A bulwark board (a gate, a screen, a lone board) on the hull's edge: it stands on the gunwale. */
@@ -1140,7 +1175,7 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   if (c.inset) {
     const side = new Map<string, [number, number]>();
     for (const q of cells) {
-      if (!q.cabin || !q.wall || q.wall === 'door' || !c.around(q).some((o) => !o.hull) && c.around(q).length === 8) continue;
+      if (!q.cabin || !q.wall || q.wall === 'door' || (!c.around(q).some((o) => !o.hull) && c.around(q).length === 8)) continue;
       for (const [sx, sy] of QUARTERS) if (!inside(q, sx, sy)) { const [i, j] = qi(q, sx, sy); side.set(`${i},${j}`, [i, j]); }
     }
     for (const [i, j] of side.values()) {
