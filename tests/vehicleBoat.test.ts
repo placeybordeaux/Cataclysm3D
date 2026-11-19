@@ -119,7 +119,7 @@ describe('boat models (vehicleBoat.ts)', () => {
         }
       }
     }
-  });
+  }, 30_000); // 46 builds of hulls up to 630 parts: over the 5 s default when the whole suite runs at once
 
   it('rests on its keel: the hull reaches the ground and covers the length and beam of the grid', () => {
     for (const id of Object.keys(BOATS)) {

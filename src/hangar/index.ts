@@ -205,7 +205,12 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     if (on && v && st.row) {
       const [wx, wy] = v.mountToWorld(st.row.cx, st.row.cy);
       Object.assign(p, { x: wx, y: wy, z: 0, yaw: Math.PI / 2, pitch: 0 });
-    } else if (!on) Object.assign(p, { x: PAD.cx + 0.5, y: PAD.cy - PAD.ry + 2.5, z: 0 });
+    } else if (!on) {
+      // Out of walk mode the survivor waits just off the nose: outside both copies (standing
+      // in one hides its roof) but close, because the distance LOD (no interiors, coarser
+      // detail past 50 m) is measured from the survivor, not the orbit camera.
+      Object.assign(p, { x: PAD.cx + 0.5 + (st.row ? st.row.len / 2 + 1.5 : 0), y: PAD.cy + 0.5, z: 0 });
+    }
   }
 
   // ------------------------------------------------------------------ page
