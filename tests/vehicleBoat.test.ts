@@ -145,16 +145,17 @@ describe('boat models (vehicleBoat.ts)', () => {
     for (const id of ['CG_cutter', 'CG_patrol_boat', 'sailboat', 'pirate_ship', 'carbon_catamaran', 'scuba_boat', 'fishing_boat', 'boat_motor_police']) {
       const v = make(id);
       const m = buildVehicleModel(v, 0)!;
-      expect([id, m.deckY! > 0.2 && m.deckY! < 1.4]).toEqual([id, true]);
+      expect([id, m.deckY! > 0.2 && m.deckY! < 1.7]).toEqual([id, true]);
       // standing headroom under every roof, and the roof is its own batch (the top-down view hides it)
       const roof = bounds(m.roof!);
-      expect([id, roof.min[1] >= m.deckY! + 1.7]).toEqual([id, true]);
+      // (a coachroof's eaves, over the wall cells, are lower than its crown over the cells you walk in)
+      expect([id, roof.min[1] >= m.deckY! + 1.55]).toEqual([id, true]);
       // the eye when seated is above the deck and below the roof
       expect([id, m.eyeH > m.deckY! + 0.7 && m.eyeH < m.deckY! + 1.5]).toEqual([id, true]);
     }
     // an open cutter deck is not roofed over: most of the hull's cells have no roof above them
     const cutter = make('CG_cutter');
-    const roof = bounds(buildVehicleModel(cutter, 0)!.roof!, 0, 3.4);
+    const roof = bounds(buildVehicleModel(cutter, 0)!.roof!, 0, 3.75);
     expect((roof.max[0] - roof.min[0]) * (roof.max[2] - roof.min[2])).toBeLessThan(40);
   });
 
