@@ -5,6 +5,7 @@ import type { Layout } from './vehicleLayout';
 import { Batches, chamferBox, partFrames, tube, wheel } from './vehicleGeom';
 import type { ModelBuild } from './vehicleModel';
 import type { RideAnchors } from './vehicleRider';
+import { flangedWheel } from './vehicleRail';
 
 // Motorcycles and bicycles for the "model" renderer: tubes, a tank, a saddle, forks and
 // spoked wheels instead of a body shell. A bike's grid is 3-4 tiles long (one per part row),
@@ -42,8 +43,15 @@ export function buildBike(v: Vehicle, L: Layout, base: number, driven = false): 
   const P = (x: number, y: number, dz = 0): V3 => [x, base + y, z + dz];
   const g = (tint: number) => parts.get(tint);
 
-  if (front) wheel(g(front.part.hp > 0 ? 0x9a9a9a : 0x5a5656), xF, base + rF, z, rF, Math.max(0.05, front.width), F, { sides: 16, rim: bicycle ? 'spokes' : 'rim', rimFrac: bicycle ? 0.9 : 0.66, flat: front.part.hp <= 0 });
-  if (rear) wheel(g(rear.part.hp > 0 ? 0x9a9a9a : 0x5a5656), xR, base + rR, z, rR, Math.max(0.05, rear.width * (bicycle ? 1 : 1.3)), F, { sides: 16, rim: bicycle ? 'spokes' : 'rim', rimFrac: bicycle ? 0.9 : 0.66, flat: rear.part.hp <= 0 });
+  // a bike on RAIL wheels (BN's rail motorcycle) rides one rail: flanged steel wheels, not tyres
+  const steel = (w: (typeof own)[number], x: number): boolean => {
+    if (!has(w.part, 'RAIL')) return false;
+    const alive = w.part.hp > 0;
+    flangedWheel(parts, F, [x, base + w.r, z], w.r, 0, alive ? 0xa4a6aa : 0x5a4034, alive ? 0x5c5e63 : 0x48332a, 16);
+    return true;
+  };
+  if (front && !steel(front, xF)) wheel(g(front.part.hp > 0 ? 0x9a9a9a : 0x5a5656), xF, base + rF, z, rF, Math.max(0.05, front.width), F, { sides: 16, rim: bicycle ? 'spokes' : 'rim', rimFrac: bicycle ? 0.9 : 0.66, flat: front.part.hp <= 0 });
+  if (rear && !steel(rear, xR)) wheel(g(rear.part.hp > 0 ? 0x9a9a9a : 0x5a5656), xR, base + rR, z, rR, Math.max(0.05, rear.width * (bicycle ? 1 : 1.3)), F, { sides: 16, rim: bicycle ? 'spokes' : 'rim', rimFrac: bicycle ? 0.9 : 0.66, flat: rear.part.hp <= 0 });
 
   let eyeH: number;
   let ride: RideAnchors;
