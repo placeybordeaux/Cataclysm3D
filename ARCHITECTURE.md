@@ -318,7 +318,7 @@ tests/               vitest unit tests (pure logic, no DOM/WebGL)
   frame templates plated over half their cells; tracks / wheels / hover pads and the turret read from
   the parts), `vehicleRoller.ts` drum compactors (road roller), `vehicleWork.ts` work machines
   (excavator, dozer, roadheader, trencher, forklift, hoist, tractors and their implements, sweeper:
-  chosen by their tool parts), `vehicleGeom.ts` holds shared helpers.
+  chosen by their tool parts), `vehicleAir.ts` aircraft, `vehicleBoat.ts` boats (drawn lower by their draft on water tiles), `vehicleRail.ts` rail vehicles, `vehicleLight.ts` carts / quads / wagons / gun carriages (each asked in turn before the frame fallback, each deciding from the parts), `vehicleTanker.ts` the vessel on tanker trailers, `vehicleGeom.ts` holds shared helpers. `/?hangar` (`src/hangar/`, docs/VEHICLES.md "The vehicle hangar") stands a prototype's old and new model side by side.
   VehicleRenderer keeps the parts renderer as the `parts` look. Collision follows the drawn
   body: `MapOverlay.shaped/collide` (sub-tile shapes, used by physics.ts), the vehicle system's
   `bodyShape` hook + `bodyRect/occupantAt`, clipping in `src/game/vehicleShape.ts`. The driven

@@ -166,11 +166,9 @@ From playtests and agent reports, roughly by value for the new-audience goal:
   17 ms spikes when driving fast.
 - Atlas: DDA UltiCa source + no BN fill (63% item coverage with looks_like). A union build
   (DDA primary, BN compiled as fill) would cover more BN-only content.
-- 24 skipped tests are marked `TODO(BN)` (nature/farming seed data, some e-file/weather
-  cases) — `grep -rn "TODO(BN)" tests`.
 
 **Release**
 - Deploy: static `dist/` → Cloudflare Pages works (`npx wrangler pages deploy dist`).
   Before a public deploy: decide on the CO.AG music (informal permission only — or ship with
-  `npm run audio -- --music-tracks 0`), add a CC-BY-SA credits line in-game, consider dropping
-  the 12 MB Unifont fallback font, and merge `bn` → `master`.
+  `npm run audio -- --music-tracks 0`), consider dropping
+  the 12 MB Unifont fallback font. (The in-game credits carry the CC BY-SA line; `main` is the line and is public.)

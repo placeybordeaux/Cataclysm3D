@@ -39,11 +39,11 @@ part sits in a typed socket of it.
 | rung | templates (BN vehicles on them, of 257) |
 | --- | --- |
 | bike | `bicycle` 7, `scooter` 4, `motorcycle` 8 (sidecars fit) |
-| car | `hatch` 3, `sedan` 12, `sports` 8 |
+| car | `hatch` 3, `sedan` 12, `sports` 9 (the formula 1 car: its spoilers carry BN's WING flag, which isn't a wing) |
 | utility | `suv` 15, `pickup` 3, `minivan` 3, `van` 1 |
 | heavy | `box_truck` 15 (cube vans, ambulances, food trucks, RVs), `bus` 4, `semi_cab` 1, `heavy_truck` 8 (fire engines, flatbeds, army trucks), `trailer` 18 (the box trailer and BN's 17 tankers) |
 | home | `rig`: the top rung (a long deck with a walkable box), defined now; nothing spawns it (built in phase 3) |
-| frame | `frame` 35 (golf carts, tractors, draisines, forklifts...), `frame_small` 27 (carts, chairs), `frame_tracked` 21 (tanks, APCs), `frame_boat` 26, `frame_air` 38 |
+| frame | `frame` 38 (golf carts, tractors, draisines, forklifts, wagons, the dog sled...), `frame_small` 27 (carts, chairs), `frame_tracked` 18 (tanks, APCs: tread parts under the cell or heavy armour; BN also flags the animal yoke TRACKED, which doesn't count), `frame_boat` 26, `frame_air` 37 |
 
 A template has a family (`body`: an authored shell; `bike`; `frame`: an honest home-made
 grid that collides with its cells), the style the renderer draws it with, a grid envelope it
@@ -150,9 +150,9 @@ drawn = gameplay changed underneath, not the paint. `cdda.chassisOverlay(true)`:
 | ![](screenshots/vehicles-v3/phase1/overlay_top.jpg) | real input: the bus driven through town ![](screenshots/vehicles-v3/phase1/drive_bus.jpg) |
 | pickup ![](screenshots/vehicles-v3/phase1/drive_pickup.jpg) | cube van (box truck) ![](screenshots/vehicles-v3/phase1/drive_cube_van.jpg) |
 
-Known gaps: tankers are drawn as a flat deck (their tanks aren't modelled: per-part visuals
-are phase 5); the sea scooter / flying motorcycle now get the frame look; panels hold BN's
-side parts but nothing is drawn per socket yet.
+Known gaps: panels hold BN's side parts but nothing is drawn per socket yet. (Tankers have
+their vessel now, and the sea scooter / flying motorcycle their own models: "Aircraft, boats,
+rail, light rigs and tankers" below.)
 
 What phases 2-3 build on: `v.template` (saved, authoritative) is the adopted vehicle's body;
 sockets list what can be stripped (phase 2: `socket.parts` -> items through `moves.ts`) and
@@ -498,12 +498,11 @@ glass and beacons are gone; a destroyed tool slumps (the excavator's arm drops, 
 gone) or is drawn bare. Bodies stay on their cells (tests allow 0.75 m for blade corners and
 teeth). Collision and interaction are unchanged: the cells, as before.
 
-What stays on the frame look, and why: carts, wheelchairs, beds, the welding / water / food carts
-the portable generator and the work light (a frame of parts is the honest shape); trains and draisines (rail
-cars: a separate job); boats, aircraft, airships, the hovercraft and their wrecks (hull / wing
-models: a separate job); the horse wagons and dog sled (no tool; animal-drawn); the field
-cannons; `car_chassis`, `quad_bike`, the golf carts, the F1 car, the unicycle / skateboard; the
-`*_test` grids and `custom`. 116 of BN's 257 prototypes still use it (16 moved to vehicleWork; `none` is empty).
+What stays on the frame look, and why: `car_chassis`, the `*_test` grids, `custom`, and
+whatever a player welds together that no builder recognises (a frame of parts is the honest
+shape of a home-made vehicle). Aircraft, boats, rail vehicles, carts, quads, golf carts,
+wagons and gun carriages have models of their own now (see "Aircraft, boats, rail, light rigs
+and tankers"): 12 of BN's 257 prototypes are left on the frame look (`none` is empty).
 
 | | |
 | --- | --- |
@@ -521,6 +520,141 @@ Tests: `tests/vehicleModel.test.ts` "draws construction and farm machines ..." (
 and the ones that must stay frames, footprints, z-level floor, riders) and "work machines: tools
 from the parts, wrecks ..." (the arm reaches the tool cell and slumps when it's destroyed; a
 burnt-out machine has no glass or beacon).
+
+## Aircraft, boats, rail, light rigs and tankers
+
+Until 2026-11, 117 of BN's 257 prototypes still fell through to the frame look: every plane,
+helicopter and airship, every boat, the trains, and the small things players meet most
+(shopping carts, wheelbarrows, golf carts, quad bikes). `buildVehicleModel` now asks four more
+modules, after armour, rollers and work machines and before the frame fallback; each decides
+from the parts (flags, part ids, grid shape), never the prototype id, so player builds get the
+models too. Their templates are still frames: collision is the cells, and the models stay
+inside them (thin things above head height, such as rotor blades, wing tips, masts and sails,
+may overhang).
+
+| module | asks | prototypes | what it draws |
+| --- | --- | --- | --- |
+| `vehicleAir.ts` | `aircraft(v)`: `plane`, `jet`, `fighter`, `helicopter`, `airship` | 45 | a fuselage lofted along the grid's spine, aerofoils over the wing cells, rotors, props, pods, gear, envelopes and gondolas |
+| `vehicleBoat.ts` | `boatHull(v)`: 17 kinds from canoe to cutter | 23 | a hull fitted to the occupied cells, decks, cabins, rigs, outboards |
+| `vehicleRail.ts` | `railCar(v)`: `loco`, `trolley`, `hopper`, `tram`, `coach`, `draisine` | 8 | flanged wheels on axles and bogies, carbodies with walk-in interiors |
+| `vehicleLight.ts` | `lightRig(v)`: 20 kinds | 27 | carts, chairs, beds, quads, golf carts, wagons, the dog sled, gun carriages |
+| `vehicleTanker.ts` | `tankerLoad(v, L)` (a body-template add-on, not a frame) | 17 | the vessel over a tanker trailer's block of fluid tanks |
+
+12 prototypes are left on the frame look: BN's `*_test` rigs, `custom` and `car_chassis`.
+
+**Aircraft (`vehicleAir.ts`).** `aircraft(v)` returns `airship` for balloon cells; `plane`,
+`jet` or `fighter` for wing parts (not a spoiler, which BN also flags WING), depending on
+whether the craft flies on propellers, turbines or thrusters; and `helicopter` for a rotor, or
+for a wheel-less, hull-less grid with a turbine or flight recorder (a crashed one that lost its
+rotor). The fuselage is lofted along the grid's spine, one cross-section per row of body cells,
+with the smaller section at each row boundary so the skin stays inside the cells. Glass rows
+are glazed in the skin (a row of glass right across is a windscreen or canopy), open doors are
+holes, roofless rows are open cockpits, and walk-in cabins get a floor, lining, bulkheads,
+seats and bunks with the top in the roof batch. Cells off the spine are lofted as aerofoils
+over exactly their cells (wings, stub wings, stabilisers, an Osprey's wing): roof-mounted wings
+sit high, two wings make a biplane. Propellers, turbofan pods, thruster nozzles, rotor masts
+and blades, tail rotors, gear legs, skids and pontoons stand at their parts' cells. Airships
+are an envelope over the balloon cells, clear of head height, with a gondola built wall by
+wall. Paint: grey fighters, olive armed helicopters, white with a red belly for one carrying
+beds, wood and canvas for wooden frames, white with the spawn paint as trim otherwise. Broken
+glass is out, dead panels dark, dead wing tips torn off, a dead rotor hangs; a craft with half
+its parts dead, a missing side or no rotor is scorched, and a helicopter then lies on its
+belly. The 41 x 41 airliner is about 10,400 triangles (3,300 at the distance LOD) and builds
+in about 7 ms.
+
+**Boats (`vehicleBoat.ts`).** `boatHull(v)` claims any vehicle whose cells mostly carry FLOATS
+and that has no wings, rotors or road wheels, and sorts it into one of 17 kinds (canoe, kayak,
+jetski, scooter, raft, inflatable, hovercraft, rowboat, motorboat, skimmer, workboat, patrol,
+barge, sailboat, catamaran, galleon, cutter) from float material, grid shape, sails, motors
+and guns. `buildBoat` fits a plan outline to the occupied cells (the half-breadth at each
+column boundary is what both columns share, so the hull is inscribed in the grid), lofts a
+keel / chine / sheer shell with an inner sole or deck, then fits out from the parts on each
+cell: bulwarks and cabin walls from boards, roofs into the roof batch, seats, helm, deck guns,
+outboards, oars, and a rig (square sail, Bermuda sloop, or three-masted square rig). Paint
+comes from the parts: wood planking, Coast Guard white with an orange slash, police blue, grey
+armed steel, bright plastic, orange rubber, black carbon. Dead floats show as staved-in
+patches and a dead sail leaves a stump.
+
+*Waterline.* A hull is modelled resting on its keel at the tile's floor, which is how a
+beached boat sits. The water surface is drawn `WATER_DROP` (0.22 m) below the floor, so on a
+LIQUID tile `VehicleRenderer.update` draws the vehicle lower by `WATER_DROP + BoatInfo.draft`
+(eased, so launching isn't a step), and the driver's and stations' eyes follow.
+
+**Rail vehicles (`vehicleRail.ts`).** A frame grid whose every wheel is a RAIL wheel gets a
+rail model; `railCar()` names the kind from the parts. One or two cells are a ride-on loco (an
+engine: a boiler, chimney and dome if it burns coal) or a hand trolley; four or more open
+cargo cells make a hopper, with whatever cab and engine hood the grid has in front; a grid
+that is a third or more roofed is a carriage, or a tram if it has controls; anything else is a
+draisine, an open planked deck with benches, a control column, an engine box and handrails.
+The rails run along mount x (BN puts an axle's wheels in one column, even on the grids that
+are wider than long). Running gear is flanged steel wheels on axles at the wheel cells, a
+bogie where two wheel cells follow each other along a rail, an axlebox on a leaf spring
+otherwise, solebars, buffers and couplers that stop at the cell edge. The carbody is fitted to
+the cells: each wall cell (board, window, door, half board) draws its panel on the grid's
+outside edge, the roof arches over the rows that still have roof parts and lives in the roof
+batch so top-down looks inside, and benches stand on the seat cells over a floor you walk on
+(`deckY`). BN gives the tram a battery motor but no pantograph, so it carries a roof equipment
+box. The hopper's load follows its cargo: empty cargo is an empty hopper. BN's rail motorcycle
+stays on the bike builder, which draws flanged steel wheels when a bike's wheels are RAIL
+wheels.
+
+**Light rigs (`vehicleLight.ts`).** Asked last before the frame fallback, and conservative:
+anything that doesn't clearly match stays a frame. One cell on small wheels is told apart by
+the one thing it carries: a cart basket (wire shopping cart with a child-seat flap; BN's
+laundry cart is the same parts, so the same model), a folding basket (fabric wagon), a trunk
+(bellhop luggage cart), a seat (swivel chair), a tank and faucet (water cart), a welding rig,
+a fridge / freezer / kitchen (vendor cart under an umbrella), a floodlight (work light on a
+mast); one wheel under a barrow box is a wheelbarrow, a seat with hand rims a wheelchair, a
+saddle and pedals over one wheel a unicycle, skateboard wheels a skateboard. Two cells in a
+line are a grocery cart (cart plus a human harness), a hospital bed, a food cart or the
+portable generator. A saddle between four corner wheels is a quad (no engine: its bare
+frame); a roofed bench on four small wheels with no glass is a golf cart; an animal harness
+with wooden wheels is a wagon (canvas on hoops where BN roofs the cells), with runners a dog
+sled; a gun on a wooden frame with a trail is a field carriage whose gun rides a pintle
+`TurretBuild`, so it is aimed and its muzzle found like any turret. Everything is drawn at
+real size inside its cells (tests allow 8 cm past the cells for handles), with push handles at
+the rear because grabbed vehicles travel nose first. Riders straddle the quad, sit in the golf
+cart, wheelchair, wagon and sled, and stand side-on on the skateboard. A wreck (half its
+non-wheel parts destroyed) is scorched; a destroyed basket is bent and rusty, dead casters are
+missing, tyres flat, wooden wheels a hub with stumps, canvas panels torn out.
+
+**Tankers (`vehicleTanker.ts`).** A body-template vehicle with a block of bulk fluid tanks on
+its open rows (six or more FLUIDTANK cells of 60 L or more outside the fuel-tank slot, filling
+most of a rectangle at least three rows long) gets a vessel over those cells, added to the
+body builder's parts batch: an elliptical barrel with dished heads, one course per tank
+column, on saddles and a subframe, with manhole hatches and a catwalk along the top, a ladder
+up the rear head, a discharge manifold with valves along one side, and hazard placards. It
+stays inside the template's body rectangle and the tank rows, so collision is unchanged. The
+livery follows what the tanks hold (`fuelType`), not the prototype: motor fuels are polished
+barrels with a band per fuel, water white and blue, food-grade (a refrigerated tank, milk,
+beer, cooking oil) bright with a pale band, chemicals white and orange, plutonium slurry
+yellow and black, sewage drab, never-filled tanks bare grey. A destroyed tank column is a
+rusted course with a hole torn in it; a wreck is scorched. BN's 17 tanker trailers are the
+only prototypes that qualify today; there are no cab tankers in the data.
+
+**Template fixes.** `mapping.ts` no longer treats a spoiler as a wing (the formula 1 car was
+an "airframe"; it is a `sports` body now) or the animal yoke as a track (the dog sled and
+wagons were "armoured frames").
+
+### The vehicle hangar (`/?hangar`)
+
+A debug page for signing these off (`src/hangar/`, loaded only for `?hangar`). It runs the
+real renderer on the flat test world with the simulation paused, paves a pad, and stands the
+chosen prototype on it twice: as it was drawn before it had a model (`legacyLook`, a debug set
+in `vehicleModel.ts` that sends a vehicle to the frame fallback and leaves a tanker's deck
+bare) and as it is drawn now. Nothing is saved.
+
+| | |
+| --- | --- |
+| Click a vehicle / **↑ ↓** | stage it; the list is grouped (Aircraft, Boats, Rail, Light rigs, Tankers, Reclassified); *Unchanged vehicles too* lists the rest |
+| Drag / wheel | orbit / zoom; **R** resets the camera |
+| **1 2 3** | side by side / before only / after only |
+| **W** | spawn both as wrecks |
+| **O** | flood the pad: boats afloat, at their waterline |
+| **I** | walk inside the new model (WASD, drag to look): interiors, hidden roofs |
+
+`tools/hangar-shots.ts` captures the same views headless (`--group Boats`, `--changed`,
+`--view after`, `--wreck`, `--water`, `--yaw` / `--pitch`): see its header.
 
 ## How it works
 
@@ -897,7 +1031,7 @@ Real input: `heavy --kind gpu --mem 2 -- nix-shell --run 'npx tsx tools/realinpu
   stripe), **fire engines** (crew cab + locker body), **semis** (sleeper cab, chrome stacks,
   fifth wheel), **trailers** (one tall box on high sills), **limousines** (the chauffeur's
   partition glass no longer cuts the cabin in two). Carts, forklifts, quad bikes and golf
-  carts stay on the tidy frame look.
+  carts stayed on the tidy frame look then (they have models now: vehicleWork.ts, vehicleLight.ts).
 
 ### Cockpit polish (round 4)
 
@@ -1044,7 +1178,7 @@ ridden bicycle's crank).
 - The LOD keeps the same skin (it's per vehicle, cheap).
 - Semi tractors and trailers are separate BN vehicles and aren't coupled: BN has no hitch, only
   the tow cable ("Towing" above), which works on them.
-- Boats, aircraft, trains and carts use the frame fallback (tanks, rollers and work machines have models).
+- Aircraft don't animate (rotors and propellers stand still), and crashed helicopters that lost their rotor read as scorched hulls. Rail passengers placed by `chassisSeats` sit at the frame seat height (0.62 m), below the drawn carriage floor (about 0.8 m). The formula 1 car wears the closed `sports` body, not an open-wheel one.
 - Bonnets never open (BN has no bonnet part); tailgates and shutters open as a hole.
 - The mirror shows a flat tint,
   not a reflection.
