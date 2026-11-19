@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { Rng } from '../src/core/rng';
 import type { GameData } from '../src/data/types';
-import { spawnVehicle, Vehicle } from '../src/game/vehicle';
+import { createItem } from '../src/game/item';
+import { has, spawnVehicle, Vehicle } from '../src/game/vehicle';
 import type { VehicleDataFile } from '../src/game/vehicle_data';
 import { analyze } from '../src/render/vehicleLayout';
 import { buildVehicleModel } from '../src/render/vehicleModel';
@@ -181,6 +182,75 @@ describe('rail vehicles (vehicleRail.ts)', () => {
       const b = bounds(buildVehicleModel(make(id), 2.6)!.parts!);
       expect([id, b.min[1] > 2.55]).toEqual([id, true]);
     }
+  });
+
+  it('a draisine shows what it is from above: a backed bench at every seat, an engine, rails round the deck, wheels outside it', () => {
+    for (const id of ['motorized_draisine_2seats', 'motorized_draisine_6seats', 'motorized_draisine_trirail']) {
+      const v = make(id);
+      for (const far of [false, true]) {
+        const m = buildVehicleModel(v, 0, { far })!;
+        const pos = m.parts!.getAttribute('position');
+        const top = (x: number, z: number, rx: number, rz: number) => {
+          let y = -Infinity;
+          for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < rx && Math.abs(pos.getZ(i) - z) < rz) y = Math.max(y, pos.getY(i));
+          return y;
+        };
+        // the bench back stands a metre over the deck behind every seat, in the distance model too
+        for (const p of v.parts.filter((q) => has(q, 'SEAT'))) expect([id, far, top(p.mx - 0.32, p.my, 0.1, 0.45) > m.deckY! + 0.95]).toEqual([id, far, true]);
+        for (const e of v.engines) expect([id, far, top(e.mx, e.my, 0.4, 0.4) > m.deckY! + 0.6]).toEqual([id, far, true]);
+        // a rail across each end
+        const [x0, , x1] = v.bounds();
+        for (const x of [x0 - 0.35, x1 + 0.35]) expect([id, far, top(x, 0, 0.1, 99) > m.deckY! + 0.85]).toEqual([id, far, true]);
+      }
+    }
+    // the 2-seater's wheels stand outside the deck edge: nothing of the deck over the wheel's outer half
+    const v = make('motorized_draisine_2seats');
+    const m = buildVehicleModel(v, 0)!;
+    const pos = m.parts!.getAttribute('position');
+    const w = v.wheels[0];
+    const out = Math.sign(w.my - (v.bounds()[1] + v.bounds()[3]) / 2);
+    let over = 0;
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i)) < 0.3 && (pos.getZ(i) - w.my) * out > 0 && pos.getY(i) > m.deckY! - 0.08) over++;
+    expect(over).toBe(0);
+  });
+
+  it('the hopper shows what it carries: empty with nothing in it, the heap higher the more there is', () => {
+    const build = (rocks: number) => {
+      const v = make('coal_hopper');
+      const bins = v.parts.filter((p) => has(p, 'CARGO') && !has(p, 'SEAT') && !has(p, 'OBSTACLE') && !has(p, 'AISLE') && !v.partsAt(p.mx, p.my).some((q) => has(q, 'ROOF')));
+      expect(bins.length).toBeGreaterThanOrEqual(4);
+      for (const p of bins) {
+        p.items.length = 0;
+        for (let i = 0; i < rocks; i++) p.items.push(createItem(data, 'rock'));
+      }
+      const g = buildVehicleModel(v, 0)!.parts!;
+      const pos = g.getAttribute('position');
+      // over the middle of the tub, clear of the cab wall and the walkway rails beside it
+      const xs = bins.map((p) => p.mx), ys = bins.map((p) => p.my);
+      let top = -Infinity;
+      for (let i = 0; i < pos.count; i++)
+        if (pos.getX(i) > Math.min(...xs) && pos.getX(i) < Math.max(...xs) && pos.getZ(i) > Math.min(...ys) && pos.getZ(i) < Math.max(...ys)) top = Math.max(top, pos.getY(i));
+      return { n: pos.count, top };
+    };
+    const empty = build(0), some = build(40), full = build(100000);
+    expect(some.n).toBeGreaterThan(empty.n);
+    // only the door plate lies in an empty tub; the heap climbs with the load, a full one over the floor by more than a metre
+    expect(empty.top).toBeLessThan(0.5);
+    expect(some.top).toBeGreaterThan(empty.top + 0.1);
+    expect(full.top).toBeGreaterThan(some.top + 0.5);
+  });
+
+  it('the rail motorcycle rides on flanged steel wheels, not tyres', () => {
+    const v = make('motorcycle_rail');
+    expect(v.wheels.every((w) => has(w, 'RAIL'))).toBe(true);
+    const steel = buildVehicleModel(v, 0)!;
+    bounds(steel.parts!);
+    // the same bike with the RAIL flag off its wheels draws tyres: a different mesh
+    for (const w of v.wheels) (w as { def: typeof w.def }).def = { ...w.def, flags: w.def.flags.filter((f) => f !== 'RAIL') };
+    v.version++;
+    expect(verts(buildVehicleModel(v, 0)!.parts)).not.toBe(verts(steel.parts));
+    // an ordinary motorcycle is untouched by any of this
+    expect(make('motorcycle').wheels.some((w) => has(w, 'RAIL'))).toBe(false);
   });
 
   it('refuses a kind it does not know', () => {

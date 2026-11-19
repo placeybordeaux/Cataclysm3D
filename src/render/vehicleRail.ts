@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { has, type Vehicle, type VehiclePart } from '../game/vehicle';
+import { cargoVolume, has, type Vehicle, type VehiclePart } from '../game/vehicle';
 import { GeomBuilder, type V3 } from './geometry';
 import type { Layout } from './vehicleLayout';
 import { Batches, chamferBox, faceNormal, hash, partFrames, tube } from './vehicleGeom';
@@ -245,20 +245,22 @@ interface Gear {
 }
 
 /**
- * One flanged wheel around an axle along z: tread, a flange on the gauge side(s), a dished web
- * and a hub. `dir` is the outside of the gauge (0 = a centre rail: flanged both sides).
+ * One flanged wheel around an axle along z at `at` (world): tread, a flange on the gauge side(s),
+ * a dished web and a hub. `dir` is the outside of the gauge (0 = a centre rail: flanged both
+ * sides). Exported for the rail motorcycle (vehicleBikes.ts), which rides one rail on two of them.
  */
+export function flangedWheel(parts: Batches, F: Frames, at: V3, r: number, dir: -1 | 0 | 1, tread: number, web: number, sides: number, hub = true): void {
+  const [x, y, z] = at;
+  const w = Math.min(0.12, r * 0.5);
+  cyl(parts.get(tread), [x, y, z - w / 2], [x, y, z + w / 2], r, F.chrome, F.metal, sides);
+  for (const s of dir === 0 ? [-1, 1] : [-dir]) cyl(parts.get(web), [x, y, z + s * (w / 2)], [x, y, z + s * (w / 2 + 0.03)], r + Math.max(0.03, r * 0.14), F.metal, F.metal, sides);
+  if (hub) cyl(parts.get(web), [x, y, z - w / 2 - 0.035], [x, y, z + w / 2 + 0.035], r * 0.34, F.metal, F.dark, 8);
+}
+
 function railWheel(c: Ctx, x: number, z: number, r0: number, dir: -1 | 0 | 1, alive: boolean): void {
   // a destroyed wheel is a rusted, undersized disc: the car has dropped onto it
   const r = alive ? r0 : r0 * 0.88;
-  const w = Math.min(0.12, r * 0.5);
-  const y = r;
-  const sides = c.far ? 8 : r > 0.25 ? 16 : 12;
-  const tread = c.col(alive ? TREAD : RUST), web = c.col(alive ? 0x5c5e63 : darkenC(RUST, 0.8));
-  c.cyl(tread, [x, y, z - w / 2], [x, y, z + w / 2], r, sides, c.F.chrome, c.F.metal);
-  for (const s of dir === 0 ? [-1, 1] : [-dir]) c.cyl(web, [x, y, z + s * (w / 2)], [x, y, z + s * (w / 2 + 0.03)], r + Math.max(0.03, r * 0.14), sides, c.F.metal, c.F.metal);
-  if (c.far) return;
-  c.cyl(web, [x, y, z - w / 2 - 0.035], [x, y, z + w / 2 + 0.035], r * 0.34, 8, c.F.metal, c.F.dark);
+  flangedWheel(c.parts, c.F, [x, c.Y(r), z], r, dir, c.col(alive ? TREAD : RUST), c.col(alive ? 0x5c5e63 : darkenC(RUST, 0.8)), c.far ? 8 : r > 0.25 ? 16 : 12, !c.far);
 }
 
 /**
@@ -541,7 +543,10 @@ interface Pose {
   ride?: RideAnchors;
 }
 
-/** The driver on the controls' seat (bench top 0.45 over `floor`), a hand wheel on a column ahead. */
+/**
+ * The driver on the controls' seat (bench top 0.45 over `floor`) and what the hands hold: a hand
+ * wheel over a desk in a cab, or in the open on a raked column with a brake lever beside it.
+ */
 function driverAt(c: Ctx, floor: number, desk: boolean): Pick<Pose, 'ride' | 'eyeH'> {
   const d = c.v.driverSeat();
   if (!d) return { eyeH: floor + 1.6 };
@@ -550,6 +555,19 @@ function driverAt(c: Ctx, floor: number, desk: boolean): Pick<Pose, 'ride' | 'ey
   if (desk && !c.far) {
     c.ext(c.col(BLACK), [[x + 0.46, floor], [x + 0.8, floor], [x + 0.8, floor + 0.95], [x + 0.56, floor + 0.95], [x + 0.46, floor + 0.8]], z - 0.4, z + 0.4, c.F.dark);
     for (const s of [-1, 1]) c.tube(c.col(BRASS), [x + 0.6, floor + 0.95, z + s * 0.28], [x + 0.57, floor + 1.1, z + s * 0.28], 0.018, 5, c.F.chrome);
+  }
+  if (!desk) {
+    // the column and the lever are the car's silhouette from a distance too: kept in the far model
+    c.box(c.col(BLACK), x + 0.36, floor, z - 0.1, x + 0.48, floor + 0.12, z + 0.1, 0.02, c.F.dark);
+    c.tube(c.col(STEEL), [x + 0.44, floor + 0.1, z], [wx + 0.02, wy - 0.03, z], 0.035, 6, c.F.metal);
+    // a ratchet brake lever on the side the deck has more room
+    const s = z < c.zc ? 1 : -1;
+    const lz = z + s * 0.33;
+    c.tube(c.col(0xa83228), [x + 0.3, floor, lz], [x + 0.22, floor + 0.92, lz], 0.028, 5, c.F.metal);
+    if (!c.far) {
+      c.cyl(c.col(BLACK), [x + 0.22, floor + 0.9, lz - 0.035], [x + 0.22, floor + 0.9, lz + 0.035], 0.04, 6, c.F.dark, c.F.dark);
+      c.ext(c.col(STEEL), [[x + 0.16, floor], [x + 0.42, floor], [x + 0.38, floor + 0.2], [x + 0.2, floor + 0.2]], lz + 0.035, lz + 0.055, c.F.metal);
+    }
   }
   if (!c.far) steeringWheel(c.g(0x1e1e22), wx, c.Y(wy), z, 0.17, c.F.dark);
   if (!c.v.partsAt(x, z).some((p) => has(p, 'SEAT'))) return { eyeH: floor + 1.6 };
@@ -591,6 +609,99 @@ function slungTanks(c: Ctx, g: Gear): void {
 
 // --- carriages and trams -------------------------------------------------------------------
 
+/**
+ * What hangs under a carriage's sides, where it shows. BN's wheels sit cells in from the walls
+ * of a wide car, so from the side the body hid its own running gear and read as a shed: each
+ * bogie gets an outside frame under the body side (pedestals, axleboxes on stub axles, springs)
+ * to carry it out to where the eye is. Between the bogies of a long car: battery boxes and air
+ * reservoirs along each sill, a truss rod, and a step board under every side door.
+ */
+function underframe(c: Ctx, g: Gear, f: number): void {
+  const r = g.r, v = c.v;
+  // the bogie frames a shade lighter than the boxes behind them, or it is all one dark band
+  const frame = c.col(UNDER), bogie = c.col(0x47494d), black = c.col(BLACK), steel = c.col(STEEL);
+  const axles = [...new Set(v.wheels.map((w) => w.mx))].sort((p, q) => p - q);
+  let gap = { a: 0, b: 0 };
+  for (let i = 0; i + 1 < axles.length; i++) if (axles[i + 1] - axles[i] > gap.b - gap.a) gap = { a: axles[i], b: axles[i + 1] };
+  for (const s of [-1, 1] as const) {
+    const edge = s < 0 ? c.zl : c.zr, edgeRow = edge - s * 0.5;
+    /** A box between two depths in from this side's cell edge. */
+    const slab = (tint: number, x0: number, y0: number, d0: number, x1: number, y1: number, d1: number, rad = 0.01, side: TileFrame = c.F.dark, top: TileFrame = side) =>
+      c.box(tint, x0, y0, Math.min(edge - s * d0, edge - s * d1), x1, y1, Math.max(edge - s * d0, edge - s * d1), rad, side, top);
+    const zin = (d: number) => edge - s * d;
+    const row = s < 0 ? g.rows[0] : g.rows[g.rows.length - 1];
+    // --- outside bogie frames, where the wheels are a cell or more in from this side
+    if (Math.abs(edgeRow - row) >= 1) {
+      const top = f - 0.16;
+      for (const run of wheelRuns(v.wheels.filter((w) => w.my === row), 'x')) {
+        const lo = Math.max(c.xr + 0.2, run.lo - 0.45), hi = Math.min(c.xf - 0.2, run.hi + 0.45);
+        slab(bogie, lo, top - 0.13, 0.05, hi, top, 0.12);
+        for (const w of run.parts) {
+          // pedestal down to the axlebox; the box and its cover stand proud of the frame
+          slab(bogie, w.mx - 0.16, r - 0.16, 0.05, w.mx + 0.16, top - 0.13, 0.12);
+          if (c.far) continue;
+          c.tube(frame, [w.mx, r, row], [w.mx, r, zin(0.1)], 0.045, 5);
+          slab(c.col(w.hp > 0 ? STEEL : RUST), w.mx - 0.11, r - 0.11, 0.025, w.mx + 0.11, r + 0.11, 0.05, 0.03, c.F.metal);
+          c.cyl(black, [w.mx, r, zin(0.008)], [w.mx, r, zin(0.025)], 0.05, 8, c.F.dark, c.F.dark);
+        }
+        if (c.far) continue;
+        const xs = run.parts.map((w) => w.mx).sort((p, q) => p - q);
+        if (xs.length > 1) {
+          // between the axles: a tie bar under the boxes, a spring plank and its coils
+          slab(bogie, xs[0] + 0.16, r - 0.16, 0.06, xs[xs.length - 1] - 0.16, r - 0.09, 0.11);
+          for (let i = 0; i + 1 < xs.length; i++) {
+            const xm = (xs[i] + xs[i + 1]) / 2;
+            slab(black, xm - 0.24, r - 0.09, 0.04, xm + 0.24, r - 0.02, 0.14);
+            for (const dx of [-0.12, 0.12]) c.cyl(steel, [xm + dx, r - 0.02, zin(0.09)], [xm + dx, top - 0.13, zin(0.09)], 0.06, 6, c.F.ribbed);
+          }
+        } else for (const dx of [-0.38, 0.38]) c.tube(bogie, [xs[0] + dx, top - 0.15, zin(0.085)], [xs[0], r + 0.16, zin(0.085)], 0.03, 4, c.F.ribbed);
+      }
+    }
+    // --- a step board under each side door that no wheel stands under
+    const doors = c.cells.filter(([mx, my]) => my === edgeRow && wallOf(v.partsAt(mx, my))?.kind === 'door' && !v.wheels.some((w) => Math.abs(w.mx - mx) <= 1)).map(([mx]) => mx);
+    for (const mx of doors) {
+      slab(black, mx - 0.42, f - 0.43, 0.03, mx + 0.42, f - 0.39, 0.32, 0.01, c.F.dark, c.F.floor);
+      if (!c.far) for (const dx of [-0.4, 0.36]) slab(black, mx + dx, f - 0.43, 0.03, mx + dx + 0.04, f - 0.16, 0.09);
+    }
+    // --- between the bogies of a long car
+    if (gap.b - gap.a < 5) continue;
+    // the stretches of sill clear of the bogies and the door steps, filled from one end (the other
+    // side from the other end, so the two sides of the car do not mirror each other)
+    const cuts = [gap.a + 1.15, ...doors.filter((x) => x > gap.a + 1 && x < gap.b - 1).sort((p, q) => p - q).flatMap((x) => [x - 0.6, x + 0.6]), gap.b - 1.15];
+    const yb = Math.max(0.2, f - 0.58);
+    for (let i = 0; i + 1 < cuts.length; i += 2) {
+      let a = cuts[i], b = cuts[i + 1];
+      const take = (want: number): [number, number] | null => {
+        const len = Math.min(want, b - a);
+        if (len < Math.min(want, 0.8)) return null;
+        const at: [number, number] = s < 0 ? [a, a + len] : [b - len, b];
+        if (s < 0) a += len + 0.25; else b -= len + 0.25;
+        return at;
+      };
+      const box1 = take(1.7);
+      if (box1) {
+        slab(frame, box1[0], yb, 0.16, box1[1], f - 0.12, 0.8, 0.03);
+        // lid hinges, so it reads as a battery box and not a block
+        if (!c.far) for (const x of [box1[0] + 0.25, box1[1] - 0.25]) slab(steel, x - 0.05, f - 0.26, 0.145, x + 0.05, f - 0.2, 0.16, 0.005, c.F.metal);
+      }
+      const res = take(1.3);
+      if (res) {
+        const rr = Math.min(0.17, (f - 0.14 - 0.12) / 2), y = f - 0.14 - rr;
+        c.cyl(c.col(0x4a4c50), [res[0], y, zin(0.4)], [res[1], y, zin(0.4)], rr, 10, c.F.metal, c.F.metal);
+        if (!c.far) for (const x of [res[0] + 0.2, res[1] - 0.2]) slab(black, x - 0.025, y, 0.4 - rr - 0.01, x + 0.025, f - 0.1, 0.4 + rr + 0.01, 0.005);
+      }
+      const box2 = take(0.9);
+      if (box2) slab(frame, box2[0], yb + 0.1, 0.2, box2[1], f - 0.12, 0.7, 0.03);
+    }
+    if (c.far) continue;
+    const qa = gap.a + 2.3, qb = gap.b - 2.3, drop = f - 0.5;
+    if (qb - qa < 1) continue;
+    const pts: V3[] = [[gap.a + 0.9, f - 0.14, zin(0.1)], [qa, drop, zin(0.1)], [qb, drop, zin(0.1)], [gap.b - 0.9, f - 0.14, zin(0.1)]];
+    for (let k = 0; k + 1 < pts.length; k++) c.tube(black, pts[k], pts[k + 1], 0.025, 4);
+    for (const x of [qa, qb]) slab(black, x - 0.03, drop, 0.07, x + 0.03, f - 0.1, 0.13, 0.005);
+  }
+}
+
 function carriage(c: Ctx, tram: boolean): Pose {
   const g = runningGear(c, 1.4);
   const f = g.deck;
@@ -602,26 +713,9 @@ function carriage(c: Ctx, tram: boolean): Pose {
   endGear(c, g, true);
   slungTanks(c, g);
   const b = regionBox(all);
+  underframe(c, g, f);
   if (!c.far) {
     benches(c, f, tram ? 0x7a5a36 : 0x7a2f2a);
-    // equipment boxes under the floor between the wheels of a long car
-    const axles = [...new Set(c.v.wheels.map((w) => w.mx))].sort((p, q) => p - q);
-    let gap = { a: 0, b: 0 };
-    for (let i = 0; i + 1 < axles.length; i++) if (axles[i + 1] - axles[i] > gap.b - gap.a) gap = { a: axles[i], b: axles[i + 1] };
-    if (gap.b - gap.a >= 5) {
-      const xm = (gap.a + gap.b) / 2, len = Math.min(1.6, (gap.b - gap.a) / 2 - 1);
-      // hung under the body sides where they show, with a truss rod along each sill
-      for (const s of [-1, 1]) {
-        const z = s < 0 ? c.zl + 0.45 : c.zr - 0.45;
-        c.box(c.col(UNDER), xm - len, 0.3, z - 0.35, xm + len, f - 0.1, z + 0.35, 0.03, c.F.dark);
-        const zt = s < 0 ? c.zl + 0.1 : c.zr - 0.1, drop = f - 0.42;
-        const xs = [gap.a + 0.9, xm - len - 0.5, xm + len + 0.5, gap.b - 0.9];
-        c.tube(c.col(BLACK), [xs[0], f - 0.12, zt], [xs[1], drop, zt], 0.025, 4);
-        c.tube(c.col(BLACK), [xs[1], drop, zt], [xs[2], drop, zt], 0.025, 4);
-        c.tube(c.col(BLACK), [xs[2], drop, zt], [xs[3], f - 0.12, zt], 0.025, 4);
-        for (const x of [xs[1], xs[2]]) c.box(c.col(BLACK), x - 0.03, drop, zt - 0.03, x + 0.03, f - 0.1, zt + 0.03, 0.005, c.F.dark);
-      }
-    }
     // ceiling lamps where BN has aisle lights
     for (const l of c.v.parts.filter((p) => has(p, 'AISLE_LIGHT') && p.hp > 0)) c.lamps.box(l.mx - 0.12, c.Y(o.top - 0.05), l.my - 0.12, l.mx + 0.12, c.Y(o.top - 0.006), l.my + 0.12, 63, c.F.light, c.F.light, c.Y(o.top - 0.05));
   }
@@ -738,17 +832,36 @@ function hopper(c: Ctx): Pose {
       for (const x of [X0 - 0.03, X1 - 0.01]) c.box(rib, x, ym, z - 0.03, x + 0.04, yt - 0.1, z + 0.03, 0.005);
     }
   }
-  // the load: BN's hopper carries mine spoil as items; the heap rides higher with more in it
-  if (!c.wrecked && !binDead) {
-    const items = binParts.reduce((n, p) => n + p.items.length, 0);
-    const level = yt - 0.42 + Math.min(0.3, items * 0.03);
+  // the load follows the cargo: nothing carried is an empty tub (the sloped sheets and the door
+  // plate show), and the heap stands at the height that share of the hopper's volume reaches
+  const used = binParts.reduce((n, p) => n + cargoVolume(p)[0], 0), room = binParts.reduce((n, p) => n + cargoVolume(p)[1], 0);
+  const fill = used > 0 ? (room > 0 ? Math.min(1, used / room) : 1) : 0;
+  /** The inner skin's cross-section at height y. */
+  const section = (y: number): Rect => {
+    const lo = shrink(bot, T), hi = shrink(mid, T);
+    const t = Math.max(0, Math.min(1, (y - yb) / (ym - yb)));
+    return { x0: lo.x0 + (hi.x0 - lo.x0) * t, x1: lo.x1 + (hi.x1 - lo.x1) * t, z0: lo.z0 + (hi.z0 - lo.z0) * t, z1: lo.z1 + (hi.z1 - lo.z1) * t, y: c.Y(y) };
+  };
+  if (fill > 0) {
+    const brim = yt - 0.12, STEPS = 40;
+    const area = (y: number) => ((r: Rect) => (r.x1 - r.x0) * (r.z1 - r.z0))(section(y));
+    let total = 0;
+    for (let i = 0; i < STEPS; i++) total += area(yb + ((brim - yb) * (i + 0.5)) / STEPS);
+    let level = yb, acc = 0;
+    for (let i = 0; i < STEPS && acc < fill * total; i++) {
+      acc += area(yb + ((brim - yb) * (i + 0.5)) / STEPS);
+      level = yb + ((brim - yb) * (i + 1)) / STEPS;
+    }
+    const sec = section(level);
+    // heaped in the middle, as steep as loose rock stands, and no higher than a full one's crown
+    const crown = Math.min(0.34, Math.min(sec.x1 - sec.x0, sec.z1 - sec.z0) * 0.3);
     const N = c.far ? 3 : 6;
     const h = (i: number, j: number): V3 => {
       const u = i / N, w = j / N;
       const edge = Math.sin(Math.PI * u) * Math.sin(Math.PI * w);
-      return [ti.x0 + (ti.x1 - ti.x0) * u, c.Y(level + 0.34 * Math.sqrt(edge) + (edge > 0 ? 0.1 * (hash(i, j, v.uid % 97) - 0.5) : 0)), ti.z0 + (ti.z1 - ti.z0) * w];
+      return [sec.x0 + (sec.x1 - sec.x0) * u, c.Y(level + crown * Math.sqrt(edge) + (edge > 0 ? crown * 0.3 * (hash(i, j, v.uid % 97) - 0.5) : 0)), sec.z0 + (sec.z1 - sec.z0) * w];
     };
-    const coal = c.g(COAL);
+    const coal = c.g(c.col(COAL));
     const below: V3 = [xm, c.Y(level - 5), zm];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       triRef(coal, below, h(i, j), h(i + 1, j), h(i + 1, j + 1), c.F.tread);
@@ -773,54 +886,115 @@ function hopper(c: Ctx): Pose {
 
 // --- draisine ----------------------------------------------------------------------------
 
-/** An engine in the open: a finned casing on the deck, an exhaust, and its tank on top. */
+/**
+ * An engine in the open, drawn to be recognised from above: a crankcase on a bed, a finned
+ * cylinder, a red flywheel on one side, a radiator ahead, an exhaust stack, its tank overhead.
+ * The far model keeps the block, the flywheel and the tank: they are the car's silhouette.
+ */
 function engineBox(c: Ctx, f: number): void {
   for (const e of c.v.engines) {
     const dead = e.hp <= 0;
     const x = e.mx, z = e.my;
-    c.box(c.col(dead ? RUST : 0x4a4c52), x - 0.36, f, z - 0.3, x + 0.36, f + 0.5, z + 0.3, 0.05, c.F.fins, c.F.metal);
-    if (c.far) continue;
-    c.box(c.col(BLACK), x - 0.4, f, z - 0.34, x + 0.4, f + 0.06, z + 0.34, 0.02, c.F.dark);
-    if (dead) continue;
-    c.tube(c.col(BLACK), [x - 0.3, f + 0.4, z + 0.33], [x - 0.3, f + 0.85, z + 0.33], 0.035, 6);
+    const iron = c.col(dead ? RUST : 0x3c5648), black = c.col(BLACK);
+    c.box(black, x - 0.42, f, z - 0.36, x + 0.42, f + 0.06, z + 0.36, 0.02, c.F.dark);
+    c.box(iron, x - 0.3, f + 0.06, z - 0.22, x + 0.2, f + 0.42, z + 0.22, 0.04, c.F.metal);
+    c.box(c.col(dead ? RUST : 0x56585c), x - 0.2, f + 0.42, z - 0.15, x + 0.1, f + 0.7, z + 0.15, 0.03, c.F.fins, c.F.metal);
+    // the flywheel on the side with more deck beside it, where it shows
+    const s = z < c.zc ? 1 : -1;
+    const fz = (d: number) => z + s * d;
+    c.cyl(c.col(dead ? RUST : 0xa83228), [x - 0.05, f + 0.32, fz(0.25)], [x - 0.05, f + 0.32, fz(0.32)], 0.25, 12, c.F.metal, c.F.metal);
     const tank = c.v.partsAt(x, z).find((p) => has(p, 'FLUIDTANK'));
-    if (tank) c.cyl(c.col(tank.hp > 0 ? 0xa83228 : RUST), [x - 0.2, f + 0.62, z - 0.05], [x + 0.25, f + 0.62, z - 0.05], 0.12, 8, c.F.metal, c.F.metal);
+    if (tank && !dead) c.cyl(c.col(tank.hp > 0 ? 0xc8a020 : RUST), [x - 0.32, f + 0.9, z], [x + 0.14, f + 0.9, z], 0.13, c.far ? 6 : 10, c.F.metal, c.F.metal);
+    if (c.far) continue;
+    c.cyl(black, [x - 0.05, f + 0.32, fz(0.32)], [x - 0.05, f + 0.32, fz(0.35)], 0.07, 6, c.F.dark, c.F.dark);
+    c.box(black, x + 0.24, f + 0.06, z - 0.26, x + 0.36, f + 0.64, z + 0.26, 0.02, c.F.fins, c.F.dark);
+    if (dead) continue;
+    // exhaust: up from the head, a silencer, a stub
+    const ez = fz(-0.26);
+    c.tube(black, [x - 0.24, f + 0.56, z], [x - 0.3, f + 0.62, ez], 0.03, 5);
+    c.tube(black, [x - 0.3, f + 0.62, ez], [x - 0.3, f + 1.2, ez], 0.03, 5);
+    c.cyl(black, [x - 0.3, f + 0.78, ez], [x - 0.3, f + 1.06, ez], 0.07, 8, c.F.dark, c.F.dark);
+    if (tank) for (const dx of [-0.24, 0.06]) c.box(black, x + dx - 0.015, f + 0.7, z - 0.1, x + dx + 0.015, f + 0.8, z + 0.1, 0.004, c.F.dark);
   }
+}
+
+/** A draisine's bench: iron end frames, a slatted seat under an oxblood cushion, a tall slatted back. */
+function draisineBench(c: Ctx, x: number, z0: number, z1: number, floor: number, dead: boolean): void {
+  const cushion = c.col(dead ? darkenC(0x8c3327, 0.45) : 0x8c3327), wood = c.col(dead ? darkenC(TIMBER, 0.5) : darkenC(TIMBER, 0.8)), iron = c.col(BLACK);
+  // the cushion top is the 0.45 the driver's hip is set for (driverAt)
+  c.box(wood, x - 0.3, floor + 0.3, z0, x + 0.24, floor + 0.36, z1, 0.01, c.F.ribbed);
+  c.box(cushion, x - 0.28, floor + 0.36, z0 + 0.02, x + 0.22, floor + 0.45, z1 - 0.02, 0.04, c.F.leather);
+  for (const z of [z0, z1 - 0.05]) {
+    c.box(iron, x - 0.3, floor, z, x - 0.24, floor + (dead ? 0.36 : 1.08), z + 0.05, 0.01, c.F.dark);
+    c.box(iron, x + 0.16, floor, z, x + 0.22, floor + 0.3, z + 0.05, 0.01, c.F.dark);
+    // an armrest: also what marks the bench's ends from above
+    if (!dead && !c.far) c.box(iron, x - 0.3, floor + 0.62, z, x + 0.2, floor + 0.66, z + 0.05, 0.01, c.F.dark);
+  }
+  if (dead) return;
+  c.ext(cushion, [[x - 0.34, floor + 0.5], [x - 0.24, floor + 0.5], [x - 0.3, floor + 1.06], [x - 0.39, floor + 1.06]], z0 + 0.05, z1 - 0.05, c.F.leather);
 }
 
 function draisine(c: Ctx): Pose {
   const g = runningGear(c, 1.1);
   const f = g.deck;
+  const v = c.v;
   const YELLOW = 0xc89a22;
   const all = new Set(c.cells.map(([x, y]) => key(x, y)));
-  const roofed = c.v.parts.some((p) => has(p, 'ROOF'));
+  const roofed = v.parts.some((p) => has(p, 'ROOF'));
   const o: ShellOpts = { floor: f, waist: f + 0.62, head: f + 1.75, top: f + 1.9, lower: YELLOW, upper: YELLOW, roofed, endInset: 0.1 };
-  // a planked deck on a steel frame
-  floorOver(c, all, f, 0.07, c.col(TIMBER), c.F.ribbed, o.endInset);
-  if (!c.far) for (const [xe, d] of [[c.xf, 1], [c.xr, -1]] as const) c.box(c.col(UNDER), Math.min(xe - d * 0.1, xe - d * 0.16), f - 0.2, c.zl + 0.04, Math.max(xe - d * 0.1, xe - d * 0.16), f - 0.07, c.zr - 0.04, 0.01, c.F.dark);
+  const walled = (mx: number, my: number) => !!wallOf(v.partsAt(mx, my));
+  // A planked deck on a steel frame. Where a rail runs under an open edge row the deck stops at
+  // the wheels' inner faces instead of at the cell edge: wheels, axleboxes, springs and solebar
+  // then stand outside it as an outside frame and show from above, which is what tells an
+  // inspection car from a pallet.
+  const b = regionBox(all);
+  const sideAt = (s: -1 | 1): number => {
+    const edge = s < 0 ? c.zl : c.zr, row = s < 0 ? g.rows[0] : g.rows[g.rows.length - 1];
+    const open = Math.abs(edge - s * 0.5 - row) < 0.01 && !c.cells.some(([mx, my]) => my === row && walled(mx, my));
+    return open ? row - s * 0.12 : edge - s * SIDE_INSET;
+  };
+  const z0 = b.filled ? sideAt(-1) : c.zl + SIDE_INSET, z1 = b.filled ? sideAt(1) : c.zr - SIDE_INSET;
+  const x0 = c.xr + o.endInset, x1 = c.xf - o.endInset;
+  if (b.filled) c.box(c.col(TIMBER), x0, f - 0.07, z0, x1, f, z1, 0.01, c.F.dark, c.F.ribbed);
+  else floorOver(c, all, f, 0.07, c.col(TIMBER), c.F.ribbed, o.endInset);
+  // red buffer beams under both ends
+  for (const [xe, d] of [[c.xf, 1], [c.xr, -1]] as const) c.box(c.col(0xa83228), Math.min(xe - d * 0.1, xe - d * 0.16), f - 0.22, z0, Math.max(xe - d * 0.1, xe - d * 0.16), f - 0.07, z1, 0.01, c.F.metal);
   shell(c, all, o);
   if (roofed) roofOver(c, all, o, ROOF_GREY);
   endGear(c, g, false);
   engineBox(c, f);
-  if (!c.far) benches(c, f, 0x3a4a36);
-  // end rails: across both ends wherever no panel stands, on posts at the cell joints
+  // a bench at every seat: seats side by side in a row share one
+  for (const run of wheelRuns(v.parts.filter((p) => has(p, 'SEAT')), 'y')) draisineBench(c, run.at, Math.max(z0, run.lo - 0.45), Math.min(z1, run.hi + 0.45), f, run.parts.every((p) => p.hp <= 0));
+  // Handrails round the open edges, on posts at the cell joints: across both ends, and along
+  // the sides except beside a row of seats, which is where the crew climbs on.
   if (!c.wrecked) {
+    const yellow = c.col(YELLOW);
+    const seatRow = (mx: number) => v.parts.some((p) => p.mx === mx && has(p, 'SEAT'));
+    const rail = (a: V3, e: V3) => {
+      c.tube(yellow, [a[0], f + 0.9, a[2]], [e[0], f + 0.9, e[2]], 0.032, 5, c.F.metal);
+      c.tube(yellow, [a[0], f, a[2]], [a[0], f + 0.9, a[2]], 0.032, 5, c.F.metal);
+      if (c.far) return;
+      c.tube(yellow, [e[0], f, e[2]], [e[0], f + 0.9, e[2]], 0.032, 5, c.F.metal);
+      c.tube(yellow, [a[0], f + 0.48, a[2]], [e[0], f + 0.48, e[2]], 0.022, 4, c.F.metal);
+    };
+    const zc = (z: number) => Math.max(z0 + 0.05, Math.min(z1 - 0.05, z));
     for (const [mx, my] of c.cells) {
-      if (wallOf(c.v.partsAt(mx, my))) continue;
+      if (walled(mx, my)) continue;
       for (const d of [1, -1]) {
         if (c.hasCell(mx + d, my)) continue;
-        const x = mx + d * (0.5 - o.endInset - 0.03);
-        const za = my - 0.5 + (c.hasCell(mx, my - 1) ? 0 : 0.06), zb = my + 0.5 - (c.hasCell(mx, my + 1) ? 0 : 0.06);
-        c.tube(c.col(YELLOW), [x, f + 0.85, za], [x, f + 0.85, zb], 0.028, 5, c.F.metal);
-        if (c.far) continue;
-        c.tube(c.col(YELLOW), [x, f + 0.45, za], [x, f + 0.45, zb], 0.02, 4, c.F.metal);
-        c.tube(c.col(YELLOW), [x, f, za + 0.03], [x, f + 0.85, za + 0.03], 0.028, 5, c.F.metal);
-        if (!c.hasCell(mx, my + 1)) c.tube(c.col(YELLOW), [x, f, zb - 0.03], [x, f + 0.85, zb - 0.03], 0.028, 5, c.F.metal);
+        const x = d > 0 ? x1 - 0.05 : x0 + 0.05;
+        rail([x, 0, zc(my - 0.5)], [x, 0, zc(my + 0.5)]);
+      }
+      if (seatRow(mx)) continue;
+      for (const d of [1, -1]) {
+        if (c.hasCell(mx, my + d)) continue;
+        const z = b.filled ? (d > 0 ? z1 - 0.05 : z0 + 0.05) : my + d * 0.44;
+        rail([Math.max(x0 + 0.05, mx - 0.5), 0, z], [Math.min(x1 - 0.05, mx + 0.5), 0, z]);
       }
     }
   }
-  // on the headstocks, under the deck: there is no body to carry them
-  lights(c, f - 0.14, o.endInset, c.v.engines.length > 0);
+  // on the buffer beams, under the deck: there is no body to carry them
+  lights(c, f - 0.14, o.endInset, v.engines.length > 0);
   return { ...driverAt(c, f, false), deckY: f };
 }
 
