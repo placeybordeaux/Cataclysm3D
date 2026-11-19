@@ -33,6 +33,9 @@ import type { TileFrame } from './textureSource';
 //    cabin walls are the hull's outermost cells, those cells are side deck with guard wires
 //    and the wall is on their inner edge (a ship's stern castle: through their middle, a
 //    balustraded gallery outside it), so the house is exactly the cells you can walk in.
+//    A sailing cat's house is a leaning skin (raked windscreen, tumblehome sides, a dark
+//    window band, eaves turned down past the walls) over slim hulls with stern steps, the
+//    bridge deck ending in a nose short of the stems.
 //    Cabin tops are cambered, two houses in a row step, a galleon's castle steps up to a
 //    poop with rails; a cutter carries a bridge, a funnel and a signal mast on its house top
 //    (dressing above head height: BN gives it one small wheelhouse);
@@ -617,7 +620,7 @@ const STYLES: Record<'rowboat' | 'motorboat' | 'skimmer' | 'workboat' | 'patrol'
   patrol: { deck: 0.7, sheer: 0.85, bulwark: 0.5, roof: 2.0, bowRise: 0.55, keelBow: 0.4, t: 0.08, bow: 0, stern: 0.95, open: false, riseLen: 0.5, flare: 0.55, crown: 0.05, lifelines: true },
   barge: { deck: 0.3, sheer: 1.0, bulwark: 0.2, roof: 2.0, bowRise: 0, keelBow: 0.6, t: 0.22, bow: 0.88, stern: 0.88, open: false },
   sailboat: { deck: 0.6, sheer: 1.05, bulwark: 0.28, roof: 1.7, bowRise: 0.45, keelBow: 0.4, t: 0.09, bow: 0, stern: 0.9, open: false, crown: 0.5 },
-  catamaran: { deck: 1.0, sheer: 1.0, bulwark: 0.55, roof: 1.95, bowRise: 0, keelBow: 0.5, t: 0.08, bow: 0.72, stern: 1, open: false, crown: 0.2, lifelines: true },
+  catamaran: { deck: 1.15, sheer: 1.15, bulwark: 0.55, roof: 1.8, bowRise: 0, keelBow: 0.5, t: 0.08, bow: 0.72, stern: 1, open: false, crown: 0.4, lifelines: true },
   galleon: { deck: 1.3, sheer: 1.45, bulwark: 0.75, roof: 2.0, bowRise: 0.9, keelBow: 0.45, t: 0.12, bow: 0, stern: 0.88, open: false, sternRise: 0.35, crown: 0.08 },
   cutter: { deck: 1.5, sheer: 1.6, bulwark: 0.7, roof: 2.1, bowRise: 0.95, keelBow: 0.35, t: 0.1, bow: 0, stern: 0.96, open: false, riseLen: 0.5, flare: 0.5, crown: 0.05, lifelines: true },
   hovercraft: { deck: 0.6, sheer: 0.72, bulwark: 0.15, roof: 1.6, bowRise: 0, keelBow: 0, t: 0.1, bow: 0.5, stern: 0.9, open: false },
@@ -894,16 +897,19 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     qd.base = roofY + qd.s.lift + (poop ? 0.5 : 0);
   }
   /** A roof quarter's top at z: cambered across the boat. */
-  const topQ = (qd: Quad, z: number) => {
+  const cat = c.info.kind === 'catamaran';
+  const topQ = (qd: Quad, z: number, x?: number) => {
     const hw = (qd.s.z1 - qd.s.z0) / 2, t = clamp((z - (qd.s.z0 + qd.s.z1) / 2) / Math.max(hw, 0.01), -1, 1);
-    return qd.base + qd.s.crown * (1 - t * t);
+    // a cat's coachroof also falls away to its forward edge, into the windscreen
+    const fall = cat && x !== undefined && qd.s === houses[houses.length - 1] ? 0.15 * Math.pow(clamp(1 - (qd.s.x1 - x) / 1.5, 0, 1), 2) : 0;
+    return qd.base + qd.s.crown * (1 - t * t) - fall;
   };
   /** The roof's top over a plan point (the highest of the quarters meeting there), null under open sky. */
   const roofAt = (x: number, z: number): number | null => {
     let best: number | null = null;
     for (const i of new Set([Math.floor(x * 2 - 1e-3), Math.floor(x * 2 + 1e-3)])) for (const j of new Set([Math.floor(z * 2 - 1e-3), Math.floor(z * 2 + 1e-3)])) {
       const qd = quads.get(`${i},${j}`);
-      if (qd) best = Math.max(best ?? -Infinity, topQ(qd, z));
+      if (qd) best = Math.max(best ?? -Infinity, topQ(qd, z, x));
     }
     return best;
   };
@@ -933,18 +939,28 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   };
 
   // roofs (their own batch: the top-down view lifts them off)
-  const roofF = look.wallF === F.ribbed ? F.ribbed : F.metal;
+  const eaves: { p: V3; at: V3; di: number; dj: number }[] = [];
+  const roofF = look.wallF === F.ribbed ? F.ribbed : cat ? F.light : F.metal;
   for (const qd of quads.values()) {
     const sec = qd.s, g = c.roof.get(sec.cloth ? look.canvas : look.roof), f = sec.cloth ? F.fabric : roofF;
     const x0 = qd.i / 2, x1 = x0 + 0.5, z0 = qd.j / 2, z1 = z0 + 0.5, th = sec.cloth ? 0.03 : 0.09;
-    const pt = (x: number, z: number, d = 0, of: Quad = qd): V3 => { const [px, pz] = P.clip(x, z); return [px, topQ(of, z) + d, pz]; };
+    const pt = (x: number, z: number, d = 0, of: Quad = qd): V3 => { const [px, pz] = P.clip(x, z); return [px, topQ(of, z, x) + d, pz]; };
     c.face(g, [pt(x0, z0), pt(x1, z0), pt(x1, z1), pt(x0, z1)], [0, 1, 0], f);
     if (!c.far) c.face(g, [pt(x0, z0, -th), pt(x1, z0, -th), pt(x1, z1, -th), pt(x0, z1, -th)], [0, -1, 0], f);
     for (const [di, dj] of DIRS) {
       const o = quads.get(`${qd.i + di},${qd.j + dj}`);
       const a: P2 = di ? [di > 0 ? x1 : x0, z0] : [x0, dj > 0 ? z1 : z0], b: P2 = di ? [a[0], z1] : [x1, a[1]];
       // an eave (an awning's valance hangs a little), or the riser where the next roof is lower
-      if (!o) c.face(g, [pt(a[0], a[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1]), pt(a[0], a[1])], [di, 0, dj], f);
+      const ov = cat && !sec.cloth && !o ? (di > 0 ? 0.42 : di < 0 ? 0.3 : 0.16) : 0;
+      if (ov) {
+        // the coachroof turns down past the wall into an eave (a brow over the windscreen), not a lid's square edge
+        const pa = pt(a[0], a[1]), pb = pt(b[0], b[1]);
+        const e = (q: V3, d = 0): V3 => [q[0] + di * ov, q[1] - ov * 0.42 + d, q[2] + dj * ov];
+        c.face(g, [pa, pb, e(pb), e(pa)], [di * 0.4, 1, dj * 0.4], f);
+        c.face(g, [pt(a[0], a[1], -th), pt(b[0], b[1], -th), e(pb, -0.04), e(pa, -0.04)], [0, -1, 0], f);
+        c.face(g, [e(pa, -0.04), e(pb, -0.04), e(pb), e(pa)], [di, 0, dj], f);
+        for (const q of [pa, pb]) eaves.push({ p: q, at: e(q), di, dj });
+      } else if (!o) c.face(g, [pt(a[0], a[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1]), pt(a[0], a[1])], [di, 0, dj], f);
       else if (o.base < qd.base - 0.05) c.face(g, [pt(a[0], a[1], 0, o), pt(b[0], b[1], 0, o), pt(b[0], b[1]), pt(a[0], a[1])], [di, 0, dj], f);
       // a wooden ship's cabin top is a deck of its own: a rail round it and across each break
       if (galleon && !sec.cloth && (!o || o.base < qd.base - 0.3)) {
@@ -952,6 +968,15 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
         balustrade((t) => c.roof.get(t), A, B, topQ(qd, a[1]), topQ(qd, b[1]), [di, 0, dj]);
       }
     }
+  }
+  // where two eaves meet at a corner of the roof: the hip between them
+  for (let a = 0; a < eaves.length; a++) for (let b = a + 1; b < eaves.length; b++) {
+    const A = eaves[a], B = eaves[b];
+    if (A.di === B.di && A.dj === B.dj) continue;
+    if (Math.hypot(A.p[0] - B.p[0], A.p[2] - B.p[2]) > 0.01 || Math.abs(A.p[1] - B.p[1]) > 0.05) continue;
+    const g = c.roof.get(look.roof);
+    c.face(g, [A.p, A.at, B.at], [0, 1, 0], roofF);
+    c.face(g, [A.p, A.at, B.at], [0, -1, 0], roofF);
   }
   const posts = new Set<string>();
   const post = (x: number, z: number, y0: number, y1: number, tint: number) => {
@@ -1006,6 +1031,46 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     else one(0.42, deck + 1.0, deck + 1.45, look.trim, 0.04);
   };
   /**
+   * A sailing cat's house is not a box: its sides lean in to the roof (the forward face most,
+   * a raked windscreen), dark below a dark window band, pale only above it. The wall line on
+   * the cells is where the skin meets the roof; below that it stands out over the side deck,
+   * so nothing leans into the room you walk in.
+   */
+  const skinEnds: { p: P2; out: V3; L: number; top: number }[] = [];
+  const skin = (kind: WallKind, p: VehiclePart, A: P2, B: P2, tp: P2, out: V3, dead: boolean) => {
+    const L = out[0] > 0.5 ? 0.62 : Math.abs(out[2]) > 0.5 ? 0.4 : 0;
+    // (the band's head follows the roof's camber across an end wall)
+    const hd: P2 = [tp[0] - 0.14, tp[1] - 0.14], sill = deck + 0.92, white = cabinPaint(null);
+    const pt = (e: 0 | 1, y: number, d = 0): V3 => { const E = e ? B : A, o = L * clamp((tp[e] - y) / (tp[e] - deck), 0, 1) - d; return [E[0] + out[0] * o, y, E[1] + out[2] * o]; };
+    const up: V3 = [out[0], 0.3, out[2]], dn: V3 = [-out[0], -0.3, -out[2]];
+    const slab = (tint: number, y0: P2, y1: P2, f: TileFrame) => {
+      c.face(tint, [pt(0, y0[0]), pt(1, y0[1]), pt(1, y1[1]), pt(0, y1[0])], up, f);
+      c.face(tint, [pt(0, y0[0], TH), pt(1, y0[1], TH), pt(1, y1[1], TH), pt(0, y1[0], TH)], dn, f);
+    };
+    const lvl = (h: number): P2 => [h, h];
+    skinEnds.push({ p: A, out, L, top: tp[0] }, { p: B, out, L, top: tp[1] });
+    slab(white, hd, tp, look.wallF);
+    const tinted = c.tint(0x12161a);
+    if (kind === 'door') {
+      // a glazed sliding door: part of the window band when shut
+      if (!p.open && !dead) {
+        slab(shade(white, 0.86), lvl(deck), lvl(sill), look.wallF);
+        slab(tinted, lvl(sill), hd, F.dark);
+      }
+      if (!c.far) for (const e of [0, 1] as const) c.rod(look.trim, pt(e, deck), pt(e, hd[e]), 0.03, 4, F.dark, 0.03, false);
+      return;
+    }
+    slab(c.dent(p, 0xe6e8e6), lvl(deck), lvl(dead ? deck + 0.3 : sill), look.wallF);
+    if (dead) return;
+    if (kind === 'full') slab(tinted, lvl(sill), hd, F.dark);
+    else if (!c.wrecked) {
+      const q = [pt(0, sill), pt(1, sill), pt(1, hd[1]), pt(0, hd[0])];
+      c.face(c.glass, q, up, F.light);
+      c.face(c.glass, q, dn, F.light);
+      if (!c.far) c.rod(look.trim, pt(0, sill), pt(0, hd[0]), 0.03, 4, F.dark, 0.03, false);
+    }
+  };
+  /**
    * One length of cabin wall from A to B, its outer face on that line: boards, a half board
    * (glazed above it when it is the cabin's outside), glass over a sill, or a door.
    * `tp`: the roof's top at each end, null when there is no roof left over it.
@@ -1020,6 +1085,7 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
       else if (kind !== 'door') c.slab(paint, A, B, fl, up(dead ? deck + 0.3 : sill), TH, out, look.wallF);
       return;
     }
+    if (cat && ext) { skin(kind, p, A, B, tp, out, dead); return; }
     const hd = Math.min(tp[0], tp[1]) - 0.14;
     const header = () => c.slab(cabinPaint(null), A, B, up(hd), tp, TH, out, look.wallF);
     const jambs = (y0: number) => { for (const E of [A, B]) post(E[0] - out[0] * TH * 0.5, E[1] - out[2] * TH * 0.5, y0, hd, look.trim); };
@@ -1173,6 +1239,19 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     if (!drawn && !elbow(q)) through(q);
   }
 
+  // the corner posts of a leaning house: the wedge between two skins that lean different ways
+  for (let a = 0; a < skinEnds.length; a++) for (let b = a + 1; b < skinEnds.length; b++) {
+    const A = skinEnds[a], B = skinEnds[b];
+    if (Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]) > 0.01 || Math.abs(A.out[0] * B.out[0] + A.out[2] * B.out[2]) > 0.5) continue;
+    const at = (k: typeof A, y: number): V3 => { const o = k.L * clamp((k.top - y) / (k.top - deck), 0, 1); return [k.p[0] + k.out[0] * o, y, k.p[1] + k.out[2] * o]; };
+    const hint: V3 = [A.out[0] + B.out[0], 0.3, A.out[2] + B.out[2]], sill = deck + 0.92, top = Math.max(A.top, B.top);
+    // (seen from the saloon too: both faces)
+    for (const h of [hint, [-hint[0], -hint[1], -hint[2]] as V3]) {
+      c.face(cabinPaint(null), [at(A, deck), at(B, deck), at(B, sill), at(A, sill)], h, look.wallF);
+      c.face(cabinPaint(null), [at(A, sill), at(B, sill), [A.p[0], top, A.p[1]]], h, look.wallF);
+    }
+  }
+
   // --- side decks round an inset house, guard rails -----------------------------------------
   if (c.inset) {
     const side = new Map<string, [number, number]>();
@@ -1192,7 +1271,8 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
           // the hull's edge: a ship's gallery has a balustrade, a yacht guard wires
           const A = P.clip(a[0], a[1], 0.05), B = P.clip(b[0], b[1], 0.05);
           if (galleon) balustrade((t) => c.g(t), A, B, P.sheer(A[0]), P.sheer(B[0]), [di, 0, dj]);
-          else lifeline(A, B, P.sheer(A[0]), P.sheer(B[0]));
+          // (a cat's ends are its hulls' own: stern steps and bows, no deck edge to rail)
+          else if (!(cat && (di !== 0 || Math.floor((i + 1) / 2) === P.c0 || Math.floor((i + 1) / 2) === P.c0 + P.n - 1))) lifeline(A, B, P.sheer(A[0]), P.sheer(B[0]));
         } else if (raised && !side.has(k) && !(o.cabin && inside(o, (i + di) % 2 === 0 ? 1 : -1, (j + dj) % 2 === 0 ? 1 : -1))) {
           // the step down to the sole where the side deck ends (a door's cell, the open deck)
           const ta = top(a[0], a[1]), tb = top(b[0], b[1]);
@@ -1617,47 +1697,64 @@ function catamaran(c: Ctx): Pose {
   P.sheer = () => S.sheer;
   const bands = floatBands(c.v, c.v.parts.filter((p) => has(p, 'FLOATS')));
   if (bands.length !== 2) throw new Error(`buildBoat: catamaran ${c.v.protoId} has ${bands.length} hulls`);
-  const under = S.deck - 0.16;
+  const D = S.deck, under = D - 0.2, zc = (c.zl + c.zr) / 2;
+  // a long cat has room for steps down its sterns and for bows that stand clear ahead of the bridge deck
+  const long = P.n >= 8, xa = long ? P.xr + 1 : P.xr, xb = long ? P.xf - 1 : P.xf;
   const inner: number[] = [];
   for (const [ya, yb] of bands) {
-    // each hull: a slim loft under its band of floats, fine at the bow, a little tucked at the stern
-    const mid = (ya + yb) / 2, hbMax = (yb - ya + 1) / 2 - 0.04, out = mid < (c.zl + c.zr) / 2 ? -1 : 1;
-    inner.push(mid - out * hbMax);
+    // each hull: a slim loft along the outer edge of its band of floats (slimmer than the band:
+    // the tunnel between them is what makes it a cat), a long fine entry, the sheer lifting
+    // to the stem, two boarding steps cut into the stern
+    const mid = (ya + yb) / 2, hbMax = Math.min((yb - ya + 1) / 2 - 0.04, 0.74), out = mid < zc ? -1 : 1;
+    inner.push(out < 0 ? c.zl + 2 * hbMax : c.zr - 2 * hbMax);
     const xs: number[] = [];
     for (let x = P.xr; x < P.xf - 1e-6; x += 0.5) xs.push(x);
     xs.push(P.xf);
+    // (the risers lean a touch so each still faces up and aft)
+    if (long) xs.push(P.xr + 0.44, P.xr + 0.94);
+    xs.sort((a, b) => a - b);
+    const sheer = (x: number) => (!long ? D : x < P.xr + 0.47 ? D * 0.4 : x < P.xr + 0.97 ? D * 0.7 : D + 0.25 * Math.pow(clamp((x - (xb - 0.5)) / (P.xf - xb + 0.5), 0, 1), 2));
     const st: Sta[] = xs.map((x) => {
-      const d = P.xf - x, a = x - P.xr;
-      const hb = Math.max(0.03, hbMax * Math.min(1, Math.pow(d / 2.6, 0.7)) * Math.min(1, 0.8 + a * 0.2));
+      const d = P.xf - x, a = x - P.xr, sh = sheer(x);
+      const hb = Math.max(0.03, hbMax * Math.min(1, Math.pow(d / 4, 0.8)) * Math.min(1, 0.8 + a * 0.2));
       // the outer side follows the deck edge so nothing overhangs open water
-      const lim = out < 0 ? P.zL(x) : P.zR(x);
-      const m = out < 0 ? Math.max(mid, lim + hb) : Math.min(mid, lim - hb);
-      const keel = d < 2.2 ? S.sheer * 0.45 * Math.pow(1 - d / 2.2, 2) : a < 1 ? 0.18 * (1 - a) : 0;
-      return { x, zl: m - hb, zr: m + hb, keel, chine: keel + (S.sheer - keel) * 0.3, cf: 0.7, sheer: S.sheer };
+      const lim = out < 0 ? P.zL(x) : P.zR(x), m = lim - out * hb;
+      const keel = d < 3 ? sh * 0.5 * Math.pow(1 - d / 3, 2.2) : a < 1.5 ? 0.22 * (1 - a / 1.5) : 0;
+      return { x, zl: m - hb, zr: m + hb, keel, chine: keel + (sh - keel) * 0.3, cf: 0.7, sheer: sh };
     });
     const flOf = (i: number) => c.at(Math.round((st[i].x + st[i + 1].x) / 2), out < 0 ? ya : yb)?.float ?? null;
     loft(c, st, { side: (i) => c.dent(flOf(i), look.hull), bottom: look.bottom, inner: look.inner, cap: look.cap, floor: look.deck, floorY: null, t: S.t, sideF: look.hullF, innerF: look.hullF, floorF: look.deckF });
   }
-  // the bridge deck: a slab over both hulls, its underside the tunnel roof. It stops a cell
-  // short of the stems, so the two bows stand clear with a net between them.
+  // the bridge deck: a slab over both hulls, its underside the tunnel's roof. Aft it is only
+  // the platform between the stern steps; forward it stops short of the stems in a nose
+  // under the windscreen, so the plan is not a rectangle and the bows stand clear.
   const [il, ir] = inner.sort((a, b) => a - b);
-  const xb = P.n >= 6 ? P.xs[P.n - 1] : P.xf;
-  for (let k = 0; k < P.n && P.xs[k] < xb - 1e-6; k++) {
-    const x0 = P.xs[k], x1 = Math.min(P.xs[k + 1], xb);
-    c.face(look.deck, [[x0, S.deck, P.zL(x0)], [x1, S.deck, P.zL(x1)], [x1, S.deck, P.zR(x1)], [x0, S.deck, P.zR(x0)]], [0, 1, 0], look.deckF);
+  const quad = (t: number, p: V3[], hint: V3, f: TileFrame) => c.face(t, p, hint, f);
+  for (let k = 0; k < P.n; k++) {
+    const x0 = Math.max(P.xs[k], xa), x1 = Math.min(P.xs[k + 1], xb);
+    if (x0 < x1 - 1e-6) quad(look.deck, [[x0, D, P.zL(x0)], [x1, D, P.zL(x1)], [x1, D, P.zR(x1)], [x0, D, P.zR(x0)]], [0, 1, 0], look.deckF);
   }
-  c.face(look.hull, [[P.xr, under, P.zl[0]], [P.xr, under, P.zr[0]], [P.xr, S.deck, P.zr[0]], [P.xr, S.deck, P.zl[0]]], [-1, 0, 0], look.hullF);
-  c.face(look.hull, [[xb, under, il], [xb, under, ir], [xb, S.deck, ir], [xb, S.deck, il]], [1, 0, 0], look.hullF);
-  c.face(look.bottom, [[P.xr, under, il], [xb, under, il], [xb, under, ir], [P.xr, under, ir]], [0, -1, 0], c.F.metal);
-  if (xb < P.xf) {
-    const xn = P.xf - 0.3;
-    c.sheet(c.tint(0x1c1e22), [[xb, S.deck - 0.03, il + 0.04], [xn, S.deck - 0.03, il + 0.04], [xn, S.deck - 0.03, ir - 0.04], [xb, S.deck - 0.03, ir - 0.04]], c.F.fins);
-    c.rod(look.cap === look.trim ? c.tint(0x8a8c90) : look.cap, [xn, S.deck - 0.07, il - 0.1], [xn, S.deck - 0.07, ir + 0.1], 0.06, 6);
+  if (long) {
+    quad(look.deck, [[P.xr, D, il], [xa, D, il], [xa, D, ir], [P.xr, D, ir]], [0, 1, 0], look.deckF);
+    for (const [z, g] of [[il, -1], [ir, 1]] as const) quad(look.hull, [[P.xr, under, z], [xa, under, z], [xa, D, z], [P.xr, D, z]], [0, 0, g], look.hullF);
+    // the nose
+    const xn = P.xf - 0.36, h0 = Math.min((c.zr - c.zl) / 2 - 0.3, (ir - il) / 2 + 1.1), h1 = h0 - 0.55;
+    const n = (x: number, h: number, y: number): V3 => [x, y, zc + h];
+    quad(look.deck, [n(xb, -h0, D), n(xn, -h1, D), n(xn, h1, D), n(xb, h0, D)], [0, 1, 0], look.deckF);
+    quad(look.bottom, [n(xb, -h0, under), n(xn, -h1, under), n(xn, h1, under), n(xb, h0, under)], [0, -1, 0], c.F.metal);
+    quad(look.hull, [n(xn, -h1, under), n(xn, h1, under), n(xn, h1, D), n(xn, -h1, D)], [1, 0, 0], look.hullF);
+    for (const g of [-1, 1]) quad(look.hull, [n(xb, g * h0, under), n(xn, g * h1, under), n(xn, g * h1, D), n(xb, g * h0, D)], [0.3, 0, g], look.hullF);
+    // the forward crossbeam between the stems, a pole out to it
+    const beam = look.cap === look.trim ? c.tint(0x8a8c90) : look.cap, xc = P.xf - 0.2;
+    c.rod(beam, [xc, D + 0.08, P.zL(xc) + 0.12], [xc, D + 0.08, P.zR(xc) - 0.12], 0.055, 6);
+    c.rod(beam, [xn - 0.05, D - 0.06, zc], [xc, D + 0.08, zc], 0.04, 5);
   }
+  quad(look.hull, [[P.xr, under, il], [P.xr, under, ir], [P.xr, D, ir], [P.xr, D, il]], [-1, 0, 0], look.hullF);
+  quad(look.bottom, [[P.xr, under, il], [xb, under, il], [xb, under, ir], [P.xr, under, ir]], [0, -1, 0], c.F.metal);
   if (!c.far) for (const g of [-1, 1]) {
     // a red cove line along each topside
-    const z = g < 0 ? c.zl : c.zr;
-    c.face(look.trim, [[P.xr + 0.3, S.deck - 0.3, z - g * 0.045 + g * 0.06], [P.xf - 2.2, S.deck - 0.3, z - g * 0.045 + g * 0.06], [P.xf - 2.2, S.deck - 0.22, z - g * 0.045 + g * 0.06], [P.xr + 0.3, S.deck - 0.22, z - g * 0.045 + g * 0.06]], [0, 0, g], c.F.light);
+    const z = (g < 0 ? c.zl : c.zr) + g * 0.015;
+    quad(look.trim, [[xa + 0.2, D - 0.3, z], [P.xf - 3, D - 0.3, z], [P.xf - 3, D - 0.22, z], [xa + 0.2, D - 0.22, z]], [0, 0, g], c.F.light);
   }
   return fitOut(c, P, S, look);
 }
