@@ -106,8 +106,8 @@ describe('tankers (vehicleTanker.ts)', () => {
         expect([id, b.min[0] >= t.x0 - 0.5, b.max[0] <= t.x1 + 0.5, b.min[2] >= t.y0 - 0.5, b.max[2] <= t.y1 + 0.5]).toEqual([id, true, true, true, true]);
         // it stands on the deck and is a real barrel: over 1.4 m of it, most of the block long and wide
         expect(Math.abs(b.min[1] - L.p.deck)).toBeLessThan(0.02);
-        expect(b.max[1]).toBeGreaterThan(L.p.deck + 1.4);
-        expect(b.max[1]).toBeLessThan(2.95);
+        expect(b.max[1]).toBeGreaterThan(L.p.deck + 2.0);
+        expect(b.max[1]).toBeLessThan(4.05);
         expect(b.max[0] - b.min[0]).toBeGreaterThan((t.x1 - t.x0 + 1) * 0.9);
         expect(b.max[2] - b.min[2]).toBeGreaterThan(2.6);
         // and the whole build carries it, with no NaNs

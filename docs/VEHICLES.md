@@ -630,7 +630,7 @@ missing, tyres flat, wooden wheels a hub with stumps, canvas panels torn out.
 **Tankers (`vehicleTanker.ts`).** A body-template vehicle with a block of bulk fluid tanks on
 its open rows (six or more FLUIDTANK cells of 60 L or more outside the fuel-tank slot, filling
 most of a rectangle at least three rows long) gets a vessel over those cells, added to the
-body builder's parts batch: an elliptical barrel with dished heads, one course per tank
+body builder's parts batch: a nearly round barrel (0.9 as tall as wide, its top under 3.9 m) with dished heads, one course per tank
 column, on saddles and a subframe, with manhole hatches and a catwalk along the top, a ladder
 up the rear head, a discharge manifold with valves along one side, and hazard placards. It
 stays inside the template's body rectangle and the tank rows, so collision is unchanged. The

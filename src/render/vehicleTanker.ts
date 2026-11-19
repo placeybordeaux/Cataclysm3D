@@ -131,8 +131,9 @@ export function buildTanker(parts: Batches, v: Vehicle, L: Layout, base: number,
   const deckOf = (k: string | undefined) => (k === 'bed' ? p.sill + 0.3 : k === 'flat' ? p.sill + 0.5 : p.deck);
   let yd = 0;
   for (let x = info.x0; x <= info.x1; x++) yd = Math.max(yd, deckOf(kindAt(x)));
-  // under a z-level's ceiling with the hatches on top, and never taller than a round barrel
-  const ry = Math.min(rz * 0.62, (2.84 - yd - 0.1) / 2);
+  // nearly round (a road tanker's barrel is a slightly flattened circle about 2.3 m across; at
+  // 0.62 of its width it read as a squashed lozenge), its top no higher than a box trailer's roof
+  const ry = Math.min(rz * 0.9, (3.9 - yd - 0.1) / 2);
   if (ry < 0.2) throw new Error(`buildTanker: no headroom for a vessel on ${v.protoId}`);
   const yc = yd + 0.1 + ry, yTop = yc + ry;
 
