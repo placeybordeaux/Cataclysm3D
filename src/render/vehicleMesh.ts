@@ -7,7 +7,7 @@ import { CHUNK, LEVEL_HEIGHT } from '../world/coords';
 import { clearFade, setFade } from './dissolve';
 import { hasFlag } from '../world/registry';
 import { setupPixelTexture } from './atlas';
-import { INDOOR_SKY } from './chunkMesh';
+import { INDOOR_SKY, WATER_DROP } from './chunkMesh';
 import { cddaColor } from './colors';
 import { GeomBuilder } from './geometry';
 import type { LightHandle } from './lights';
@@ -16,7 +16,8 @@ import { patchNormalOutput, vehicleBodyMaterials, worldMaterials } from './mater
 import type { Renderer } from './renderer';
 import type { TileFrame } from './textureSource';
 import { Batches, hash, partSwatchPage } from './vehicleGeom';
-import { buildVehicleModel } from './vehicleModel';
+import { boatHull } from './vehicleBoat';
+import { buildVehicleModel, legacyLook } from './vehicleModel';
 import { pointInBody } from '../game/vehicleShape';
 import { Cockpit, type HandColors } from './vehicleCockpit';
 import { makeWheelHands } from './vehicleHands';
@@ -518,6 +519,10 @@ interface Skin {
 interface Entry {
   /** Placed at the vehicle's position / facing every frame. */
   obj: THREE.Group;
+  /** Boats (vehicleBoat.ts): how deep the hull rides below the water surface (m); null = not a boat. */
+  draft: number | null;
+  /** How far the vehicle is drawn below its tile's floor right now (m): a boat afloat, eased. */
+  sink: number;
   /** Lean pivot (bikes on their stand); holds the meshes. */
   lean: THREE.Group;
   meshes: THREE.Mesh[];
@@ -774,7 +779,7 @@ export class VehicleRenderer {
       return mesh;
     };
     const next: Entry = {
-      obj, lean, meshes, roof: null, lamps: null, tails: null, beacons: null, skin: null, skinMeshes: [], pending: null,
+      obj, lean, meshes, draft: null, sink: e?.sink ?? 0, roof: null, lamps: null, tails: null, beacons: null, skin: null, skinMeshes: [], pending: null,
       driven: v === this.system.driving, wheels: [], bike: false, far, roofY: null, deckY: null, turretTop: null, turretFoot: null, cockpit: null,
       version: v.version, z: v.z, look: this.lookMode, eyeH: null, driverZ: null, driverX: null, eyeX: null, parkedLean: 0, beam: e?.beam ?? [],
       ride: null, crank: null, pedal: e?.pedal ?? 0, pedalShown: e?.pedalShown ?? 0, pedalTick: 0, pivot, glassOut: null, turrets: [],
@@ -785,6 +790,7 @@ export class VehicleRenderer {
     const haveKey = e?.skin?.key ?? e?.pending?.key;
     const model = this.lookMode === 'model' ? buildVehicleModel(v, base, { reuseSkinKey: haveKey, deferSkin: !!worker, separateWheels: next.driven, far }) : null;
     if (model) {
+      next.draft = legacyLook.has(v) ? null : boatHull(v)?.draft ?? null;
       let skin: Skin | null = e?.skin && e.skin.key === model.skinKey ? e.skin : null;
       if (!skin && model.skin) skin = this.makeSkin(model.skinKey, model.skin.data, model.skin.layout.width, model.skin.layout.height);
       if (!skin && e?.pending && e.pending.key === model.skinKey) next.pending = e.pending;
@@ -924,7 +930,13 @@ export class VehicleRenderer {
           this.appearing.delete(v);
         } else setFade(e.obj, f);
       }
-      e.obj.position.set(v.x, 0, v.y);
+      // A hull is modelled resting on its keel at the tile's floor (how a beached boat sits);
+      // the water surface is drawn WATER_DROP below that, so afloat it rides lower by that
+      // plus its draft. Eased, so launching and beaching aren't a step.
+      const afloat = e.draft !== null && hasFlag(this.game.map.terAt(Math.floor(v.x), Math.floor(v.y), v.z), 'LIQUID');
+      const sink = afloat ? WATER_DROP + e.draft! : 0;
+      e.sink = dt > 0 ? e.sink + (sink - e.sink) * Math.min(1, dt * 3) : sink;
+      e.obj.position.set(v.x, -e.sink, v.y);
       e.obj.rotation.y = (-v.facing * Math.PI) / 180;
       // A parked bike leans left on its stand; ridden it stands up and leans into turns.
       if (e.parkedLean && v !== driving && Math.abs(v.velocity) < 0.3) e.lean.rotation.x = -e.parkedLean;
@@ -1095,7 +1107,7 @@ export class VehicleRenderer {
       if (st.kind === 'bed') return deck + 0.6;
       return seatEye;
     };
-    const base = s.v.z * LEVEL_HEIGHT;
+    const base = s.v.z * LEVEL_HEIGHT - (e?.sink ?? 0);
     const to = eye(s.station);
     if (!s.from || s.t >= 1) return base + to;
     const k = s.t * s.t * (3 - 2 * s.t);
@@ -1249,7 +1261,7 @@ export class VehicleRenderer {
     // dash and bonnet then drop out of the lower edge instead of filling it. The model look
     // squeezes the body's width, so the seat (and eye) sit at its drawn position.
     const [ex, ey] = v.mountToWorld(e?.eyeX ?? (e?.driverX ?? seat.mx) + EYE_FORWARD, e?.driverZ ?? seat.my);
-    const base = v.z * LEVEL_HEIGHT;
+    const base = v.z * LEVEL_HEIGHT - (e?.sink ?? 0);
     const t = this.game.map.terAt(Math.floor(cx), Math.floor(cy), v.z);
     const rough = hasFlag(t, 'ROAD') || hasFlag(t, 'FLAT') ? 0 : 1;
     const out = this.view ?? ({} as DriveView);

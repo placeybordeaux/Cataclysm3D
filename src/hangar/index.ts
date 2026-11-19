@@ -34,7 +34,7 @@ export interface HangarDeps {
 
 type View = 'both' | 'before' | 'after';
 interface Row { id: string; name: string; group: string; len: number; wid: number; cx: number; cy: number }
-interface ShowOpts { view?: View; wreck?: boolean; yaw?: number; pitch?: number; dist?: number }
+interface ShowOpts { view?: View; wreck?: boolean; water?: boolean; yaw?: number; pitch?: number; dist?: number }
 
 /** List order: the groups that got models, then everything else. */
 const GROUPS = ['Aircraft', 'Boats', 'Rail', 'Light rigs', 'Tankers', 'Reclassified', 'Unchanged'];
@@ -62,11 +62,15 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   // ------------------------------------------------------------------ the pad
   for (let cy = Math.floor((PAD.cy - PAD.ry) / 24); cy <= Math.floor((PAD.cy + PAD.ry) / 24); cy++)
     for (let cx = Math.floor((PAD.cx - PAD.rx) / 24); cx <= Math.floor((PAD.cx + PAD.rx) / 24); cx++) game.map.chunk(cx, cy, 0);
-  for (let y = PAD.cy - PAD.ry; y <= PAD.cy + PAD.ry; y++)
-    for (let x = PAD.cx - PAD.rx; x <= PAD.cx + PAD.rx; x++) {
-      game.map.setTer(x, y, 0, 't_concrete');
-      game.map.setFurn(x, y, 0, 'f_null');
-    }
+  /** Pave the pad, or flood it so boats can be checked afloat (they ride lower on water). */
+  const surface = (ter: string) => {
+    for (let y = PAD.cy - PAD.ry; y <= PAD.cy + PAD.ry; y++)
+      for (let x = PAD.cx - PAD.rx; x <= PAD.cx + PAD.rx; x++) {
+        game.map.setTer(x, y, 0, ter);
+        game.map.setFurn(x, y, 0, 'f_null');
+      }
+  };
+  surface('t_concrete');
   Object.assign(p, { x: PAD.cx + 0.5, y: PAD.cy + 0.5, z: 0, yaw: 0, pitch: 0 });
   for (const v of [...vs.list]) if (Math.abs(v.x - PAD.cx) < PAD.rx + 30 && Math.abs(v.y - PAD.cy) < PAD.ry + 30) vs.remove(v);
 
@@ -102,6 +106,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     row: null as Row | null,
     view: 'both' as View,
     wreck: false,
+    water: false,
     walk: false,
     filter: '',
     all: params.has('all'),
@@ -173,6 +178,10 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   const show = (id: string, o: ShowOpts = {}) => serial(async () => {
     if (o.view) st.view = o.view;
     if (o.wreck !== undefined) st.wreck = o.wreck;
+    if (o.water !== undefined && o.water !== st.water) {
+      st.water = o.water;
+      surface(st.water ? 't_water_dp' : 't_concrete');
+    }
     await stage(rowOf(id));
     for (const k of ['yaw', 'pitch', 'dist'] as const) if (o[k] !== undefined) orbit[k] = o[k]!;
     await frame();
@@ -204,6 +213,12 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     st.wreck = !st.wreck;
     if (st.row) await stage(st.row, true);
   });
+  const toggleWater = () => serial(async () => {
+    st.water = !st.water;
+    surface(st.water ? 't_water_dp' : 't_concrete');
+    refresh();
+    await stabilize();
+  });
   const toggleAll = () => {
     st.all = !st.all;
     refresh();
@@ -211,7 +226,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   const bar = h('div', { class: 'hg-bar' },
     btn('Side by side (1)', () => void setView('both'), 'both'), btn('Before (2)', () => void setView('before'), 'before'), btn('After (3)', () => void setView('after'), 'after'),
     h('span', { class: 'hg-sep' }),
-    btn('Wrecked (W)', () => void toggleWreck(), 'wreck'), btn('Walk inside (I)', () => { setWalk(!st.walk); refresh(); }, 'walk'), btn('Reset camera (R)', () => { if (st.row) reframe(st.row); }, 'reset'),
+    btn('Wrecked (W)', () => void toggleWreck(), 'wreck'), btn('On water (O)', () => void toggleWater(), 'water'), btn('Walk inside (I)', () => { setWalk(!st.walk); refresh(); }, 'walk'), btn('Reset camera (R)', () => { if (st.row) reframe(st.row); }, 'reset'),
     h('span', { class: 'hg-sep' }),
     btn('Unchanged vehicles too', toggleAll, 'all'),
   );
@@ -244,7 +259,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     titleEl.textContent = st.row ? `${st.row.name} — ${st.row.id} (${st.row.group}, ${st.row.len} × ${st.row.wid} cells)${st.wreck ? ', wrecked' : ''}` : '';
     for (const b of bar.querySelectorAll('button')) {
       const id = b.getAttribute('data-id');
-      b.classList.toggle('on', id === st.view || (id === 'wreck' && st.wreck) || (id === 'walk' && st.walk) || (id === 'all' && st.all));
+      b.classList.toggle('on', id === st.view || (id === 'wreck' && st.wreck) || (id === 'water' && st.water) || (id === 'walk' && st.walk) || (id === 'all' && st.all));
     }
   }
   search.addEventListener('input', () => {
@@ -291,6 +306,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     else if (e.code === 'Digit2') void setView('before');
     else if (e.code === 'Digit3') void setView('after');
     else if (e.code === 'KeyW' && !st.walk) void toggleWreck();
+    else if (e.code === 'KeyO') void toggleWater();
     else if (e.code === 'KeyI') {
       setWalk(!st.walk);
       refresh();
@@ -328,7 +344,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   (window as unknown as { hangar: unknown }).hangar = {
     show,
     rows: () => rows.map((r) => ({ ...r })),
-    state: () => ({ proto: st.row?.id ?? null, view: st.view, wreck: st.wreck, walk: st.walk, orbit: { ...orbit } }),
+    state: () => ({ proto: st.row?.id ?? null, view: st.view, wreck: st.wreck, water: st.water, walk: st.walk, orbit: { ...orbit } }),
   };
   setWalk(false);
   refresh();

@@ -52,7 +52,7 @@ const WALL_TOP = LEVEL_HEIGHT - SLAB;
 const CEIL_TUCK = 0.02;
 const DOOR_H = 2.1;
 const SILL_H = 0.9;
-const WATER_DROP = 0.22;
+export const WATER_DROP = 0.22;
 const HALFWALL_H = 1.0;
 /** Share of sky ambient reaching faces under a roof (interiors are darker than outside).
  *  Only a fallback now: the light map (lightmap.ts) replaces it on the player's level. */

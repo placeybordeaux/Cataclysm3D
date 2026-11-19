@@ -6,7 +6,7 @@
 //
 // Prototypes: ids, or --group 'Aircraft,Boats' (hangar groups), or --changed (every group but
 // Unchanged). Options: --out <dir> (default shots/hangar), --view both|before|after (default
-// both), --wreck, --yaw <rad> --pitch <rad> (orbit angles; default the page's), --zoom <k>
+// both), --wreck, --water (flood the pad: boats afloat), --yaw <rad> --pitch <rad> (orbit angles; default the page's), --zoom <k>
 // (multiplies the page's distance), --ui (keep the page's panels in the shot),
 // --size WxH (default 1600x900), --half, --png, --gpu, --dry-run, --help.
 import { createServer } from 'vite';
@@ -38,7 +38,7 @@ if (!['both', 'before', 'after'].includes(view)) throw new Error(`--view must be
 const size = opt('--size', '1600x900').split('x').map(Number);
 const groups = opt('--group', '').split(',').filter(Boolean);
 const yaw = opt('--yaw', ''), pitch = opt('--pitch', ''), zoom = Number(opt('--zoom', '1'));
-const wreck = flag('--wreck'), ui = flag('--ui'), half = flag('--half'), png = flag('--png'), gpu = flag('--gpu'), dry = flag('--dry-run'), changed = flag('--changed');
+const wreck = flag('--wreck'), water = flag('--water'), ui = flag('--ui'), half = flag('--half'), png = flag('--png'), gpu = flag('--gpu'), dry = flag('--dry-run'), changed = flag('--changed');
 const unknown = argv.filter((a) => a.startsWith('--'));
 if (unknown.length) throw new Error(`unknown option ${unknown.join(' ')}`);
 const named = argv;
@@ -76,7 +76,7 @@ try {
     mkdirSync(out, { recursive: true });
     for (const id of ids) {
       const t0 = Date.now();
-      const o = { view, wreck, ...(yaw ? { yaw: Number(yaw) } : {}), ...(pitch ? { pitch: Number(pitch) } : {}) };
+      const o = { view, wreck, water, ...(yaw ? { yaw: Number(yaw) } : {}), ...(pitch ? { pitch: Number(pitch) } : {}) };
       try {
         await page.evaluate(`window.hangar.show(${JSON.stringify(id)}, ${JSON.stringify(o)}).then(() => window.hangar.show(${JSON.stringify(id)}, { ...${JSON.stringify(o)}, dist: window.hangar.state().orbit.dist * ${zoom} }))`);
       } catch (e) {
@@ -85,7 +85,7 @@ try {
         continue;
       }
       await new Promise((res) => setTimeout(res, 300));
-      const file = resolve(`${out}/${id}${view === 'both' ? '' : '_' + view}${wreck ? '_wreck' : ''}.${png ? 'png' : 'jpg'}`);
+      const file = resolve(`${out}/${id}${view === 'both' ? '' : '_' + view}${wreck ? '_wreck' : ''}${water ? '_water' : ''}.${png ? 'png' : 'jpg'}`);
       const clip = half ? { clip: { x: 0, y: 0, width: size[0], height: size[1], scale: 0.5 } } : {};
       await page.screenshot(png ? { path: file as `${string}.png`, ...clip } : { path: file as `${string}.jpeg`, type: 'jpeg', quality: 78, ...clip });
       console.log(`  ${id} ${((Date.now() - t0) / 1000).toFixed(1)}s -> ${file}`);
