@@ -648,7 +648,8 @@ function swivelChair(c: Ctx, x: number, z: number): void {
   c.box(cloth, x - 0.22, 0.44, z - 0.24, x + 0.24, 0.52, z + 0.24, 0.06, c.F.fabric);
   if (seat.hp > 0) {
     c.pipe(BLACK, [[x - 0.12, 0.43, z], [x - 0.27, 0.45, z], [x - 0.29, 0.75, z]], 0.02, 4, c.F.dark);
-    c.ext(cloth, [[x - 0.28, 0.6], [x - 0.22, 0.6], [x - 0.25, 1.02], [x - 0.31, 1.02]], z - 0.22, z + 0.22, c.F.fabric);
+    // a padded back with its top corners rounded off, not a square board
+    c.hull(cloth, [[x - 0.3, 0.6, 1.02, z, 0.22], [x - 0.24, 0.6, 1.02, z, 0.22]], c.F.fabric);
     for (const s of [-1, 1]) {
       c.pipe(BLACK, [[x - 0.05, 0.44, z + s * 0.24], [x - 0.05, 0.66, z + s * 0.27], [x + 0.12, 0.66, z + s * 0.27]], 0.014, 4, c.F.dark);
       c.box(BLACK, x - 0.12, 0.665, z + s * 0.27 - 0.03, x + 0.14, 0.69, z + s * 0.27 + 0.03, 0.012, c.F.dark);
@@ -945,20 +946,44 @@ function skateboard(c: Ctx, x: number, z: number): Pose {
   const alive = !w || w.hp > 0;
   const deck = c.find((p) => p.def.location === 'structure');
   const paint = deck && deck.hp <= 0 ? WOOD_DARK : c.v.paint;
-  const y0 = 0.095, y1 = 0.108, hw = 0.1, L = 0.27;
-  // a popsicle deck: flat between the trucks, kicked up at nose and tail, grip tape on top
-  c.ext(paint, [[x - L, y0], [x + L, y0], [x + L, y1], [x - L, y1]], z - hw, z + hw);
-  c.ext(0x1a1a1c, [[x - L, y1], [x + L, y1], [x + L, y1 + 0.004], [x - L, y1 + 0.004]], z - hw, z + hw, c.F.dark);
+  const y0 = 0.095, th = 0.013, y1 = y0 + th, hw = 0.1, flat = 0.3, kick0 = 0.24;
+  // A popsicle deck, 0.8 m by 0.2 m: a stadium in plan (straight rails, semicircular nose and
+  // tail), flat between the trucks and kicked up beyond them, slightly dished across, with a
+  // rounded rail. Lofted station by station because both the outline and the kick curve.
+  const rise = (u: number) => { const d = Math.max(0, Math.abs(u) - kick0) / (flat + hw - kick0); return 0.05 * d * d; };
+  type St = { u: number; a: number };
+  const half: St[] = [{ u: 0.12, a: 0 }, { u: kick0, a: 0 }, { u: 0.27, a: 0 }];
+  const arcN = c.far ? 3 : 8;
+  for (let k = 0; k <= arcN; k++) half.push({ u: flat, a: (k / arcN) * Math.PI / 2 });
+  const sts: (St & { s: number })[] = [...half.map((h) => ({ ...h, s: -1 })).reverse(), ...half.map((h) => ({ ...h, s: 1 }))];
+  const ts = c.far ? [-1, 0, 1] : [-1, -0.6, 0, 0.6, 1];
+  const pt = (st: St & { s: number }, r: number, t: number, yoff: number): V3 => {
+    const u = st.s * (st.u + r * Math.sin(st.a)), w = r * Math.cos(st.a);
+    return [x + u, c.Y(y0 + rise(u) + yoff + 0.005 * t * t), z + t * w];
+  };
+  const grip = c.g(0x1a1a1c), under = c.g(paint), ply = c.g(deck && deck.hp <= 0 ? WOOD_DARK : 0xc9a66b);
+  const uv = [0, 0, 0.3, 0.3];
+  for (let i = 0; i + 1 < sts.length; i++) {
+    const a = sts[i], b = sts[i + 1];
+    for (let k = 0; k + 1 < ts.length; k++) {
+      quadOut(grip, [x, c.Y(-10), z], pt(a, hw - 0.004, ts[k], th), pt(a, hw - 0.004, ts[k + 1], th), pt(b, hw - 0.004, ts[k + 1], th), pt(b, hw - 0.004, ts[k], th), c.F.dark, uv);
+      quadOut(under, [x, c.Y(10), z], pt(a, hw - 0.004, ts[k], 0), pt(a, hw - 0.004, ts[k + 1], 0), pt(b, hw - 0.004, ts[k + 1], 0), pt(b, hw - 0.004, ts[k], 0), c.skin(paint), uv);
+    }
+    // the rail: the plies showing between the grip tape and the painted underside
+    for (const t of [-1, 1]) {
+      const ma = pt(a, hw, t, th / 2), mb = pt(b, hw, t, th / 2);
+      const ref: V3 = [(ma[0] + mb[0]) / 2 - (pt(a, hw, t, 0)[0] - pt(a, 0, t, 0)[0] + pt(b, hw, t, 0)[0] - pt(b, 0, t, 0)[0]) / 2, (ma[1] + mb[1]) / 2, z];
+      quadOut(ply, ref, pt(a, hw - 0.004, t, th), ma, mb, pt(b, hw - 0.004, t, th), c.F.metal, uv);
+      quadOut(ply, ref, ma, pt(a, hw - 0.004, t, 0), pt(b, hw - 0.004, t, 0), mb, c.F.metal, uv);
+    }
+  }
   for (const s of [-1, 1]) {
-    const a = x + s * L, b = x + s * (L + 0.13);
-    c.ext(paint, [[a, y0], [b, y0 + 0.045], [b - s * 0.004, y1 + 0.045], [a, y1]], z - hw * 0.92, z + hw * 0.92);
-    c.ext(0x1a1a1c, [[a, y1], [b - s * 0.004, y1 + 0.045], [b - s * 0.005, y1 + 0.049], [a, y1 + 0.004]], z - hw * 0.92, z + hw * 0.92, c.F.dark);
-    // truck: baseplate, hanger, axle, two urethane wheels
+    // truck: baseplate, hanger, axle, two urethane wheels tucked under the rails
     const tx = x + s * 0.2;
-    c.box(STEEL, tx - 0.035, 0.07, z - 0.03, tx + 0.035, y0, z + 0.03, 0.006);
-    c.tube(STEEL, [tx, 0.034, z - 0.085], [tx, 0.034, z + 0.085], 0.009, 4);
+    c.box(STEEL, tx - 0.035, 0.07, z - 0.03, tx + 0.035, y0 + 0.004, z + 0.03, 0.006);
+    c.tube(STEEL, [tx, 0.034, z - 0.092], [tx, 0.034, z + 0.092], 0.009, 4);
     c.ext(STEEL, [[tx - 0.02, 0.07], [tx - 0.008, 0.03], [tx + 0.008, 0.03], [tx + 0.02, 0.07]], z - 0.045, z + 0.045);
-    for (const q of [-1, 1]) if (alive || s * q > 0) c.cyl(0xd8c8a0, [tx, 0.034, z + q * 0.075], [tx, 0.034, z + q * 0.115], 0.034, 0.034, 10, c.F.metal, c.F.metal);
+    for (const q of [-1, 1]) if (alive || s * q > 0) c.cyl(0xd8c8a0, [tx, 0.034, z + q * 0.055], [tx, 0.034, z + q * 0.095], 0.034, 0.034, c.far ? 6 : 12, c.F.metal, c.F.metal);
   }
   // standing side-on, front foot over the front truck: turned to face the board's right
   const hip = c.Y(y1 + 0.9);
