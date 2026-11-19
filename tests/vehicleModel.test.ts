@@ -16,6 +16,7 @@ import { buildOutline, buildVehicleModel, parkedSteerAngle } from '../src/render
 import { armourHull } from '../src/render/vehicleTank';
 import { isCompactor } from '../src/render/vehicleRoller';
 import { workMachine } from '../src/render/vehicleWork';
+import { lightRig } from '../src/render/vehicleLight';
 import { isDrum, isTrack, wheelRuns } from '../src/render/vehicleFrame';
 import { paintSkin, SKIN_PPM, skinLayout, skinLayoutInfo } from '../src/render/vehicleSkin';
 import { loadNodeData } from '../tools/lib/node_data';
@@ -145,9 +146,13 @@ describe('vehicle model: geometry', () => {
     expect(built).toBeGreaterThan(150);
   }, 60_000);
 
-  it('draws odd grids as a tidy frame, every part on its own tile', () => {
-    for (const id of ['shopping_cart', 'golf_cart', 'food_cart', 'car_chassis']) {
+  it('draws odd grids on their own tiles: a tidy frame, or a light rig (vehicleLight.ts) where the parts say so', () => {
+    // carts and golf carts used to be frames too; they keep the same promise (parts swatches,
+    // nothing past the tiles) under their own models, tested in vehicleLight.test.ts
+    const want: Record<string, string | null> = { shopping_cart: 'shopping', golf_cart: 'golfcart', food_cart: 'vendor', car_chassis: null, engine_test: null, turret_test: null };
+    for (const [id, kind] of Object.entries(want)) {
       const v = make(id);
+      expect([id, lightRig(v)?.kind ?? null]).toEqual([id, kind]);
       const m = buildVehicleModel(v, 0)!;
       expect([id, m.bodyUsesParts]).toEqual([id, true]);
       const b = bounds(m.parts!);
