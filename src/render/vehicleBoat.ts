@@ -27,8 +27,18 @@ import type { TileFrame } from './textureSource';
 //    ring of tubes; FLOATS parts that are also the running gear a hovercraft skirt with a
 //    ducted fan at the engine; two bands of floats with a gap between a catamaran;
 //  - boards are the upperworks: half boards on the outside cells are bulwarks, cells under a
-//    roof (and the boards / glass / doors round them) a cabin or wheelhouse with its roof in
-//    the `roof` batch, a lone windscreen a console with a screen;
+//    hard roof (and the boards / glass / doors round them) a cabin with its roof in the `roof`
+//    batch, a cloth roof an awning on poles, a lone windscreen a console with a screen;
+//  - a cabin is a house standing ON the hull, not the hull's sides carried up: where BN's
+//    cabin walls are the hull's outermost cells, those cells are side deck with guard wires
+//    and the wall is on their inner edge (a ship's stern castle: through their middle, a
+//    balustraded gallery outside it), so the house is exactly the cells you can walk in.
+//    Cabin tops are cambered, two houses in a row step, a galleon's castle steps up to a
+//    poop with rails; a cutter carries a bridge, a funnel and a signal mast on its house top
+//    (dressing above head height: BN gives it one small wheelhouse);
+//  - working gear tells one hull from the next: rods and a landing net where there is a fridge
+//    for the catch, air tanks, a ladder and the diver-down flag where there is a cabin heater,
+//    a collection ramp for a SCOOP, bitts and cleats on a barge;
 //  - an engine in the stern column of a small boat is an outboard on the transom, WIND_POWERED
 //    parts a mast with sails (a Bermuda rig; square sails on three masts for a wooden ship
 //    with guns), MUSCLE_ARMS parts oars or a paddle, TURRET parts deck guns (a carriage
@@ -237,6 +247,12 @@ class Ctx {
   /** Hull cells' extents (cell edges). */
   readonly xr: number; readonly xf: number; readonly zl: number; readonly zr: number;
   readonly wrecked: boolean;
+  /**
+   * The cabin's walls are the outermost cells of the hull: they are drawn through the middle
+   * of those cells (the cells are wall, nobody stands in them), so the house stands inset
+   * on the hull with a side deck round it instead of being the hull's sides carried up.
+   */
+  readonly inset: boolean;
   readonly L: Layout;
   constructor(readonly v: Vehicle, L0: Layout, readonly base: number, readonly far: boolean, readonly info: BoatInfo) {
     // nothing is squeezed: every part sits on its own tile, as in the frame look
@@ -256,7 +272,10 @@ class Ctx {
     }
     const hull = [...this.cells.values()].filter((q) => q.hull);
     if (!hull.length) throw new Error(`buildBoat: ${v.protoId} has no hull cells`);
-    for (const q of hull) q.cabin = !!q.roof || (!!q.wall && this.around(q).some((o) => o.hull && o.roof));
+    // (a cloth roof is an awning on posts, not a cabin: the boards beside it stay bulwarks)
+    const hard = (q: Cell) => !!q.roof && !/cloth/.test(q.roof.def.id);
+    for (const q of hull) q.cabin = hard(q) || (!!q.wall && this.around(q).some((o) => o.hull && hard(o)));
+    this.inset = hull.some((q) => q.cabin && !!q.wall && DIRS.some(([dx, dy]) => !this.cells.get(key(q.x + dx, q.y + dy))?.hull));
     this.xr = Math.min(...hull.map((q) => q.x)) - 0.5; this.xf = Math.max(...hull.map((q) => q.x)) + 0.5;
     this.zl = Math.min(...hull.map((q) => q.y)) - 0.5; this.zr = Math.max(...hull.map((q) => q.y)) + 0.5;
     // A wreck: half of the parts destroyed (status-1 spawns lose a part here and there; a
@@ -359,6 +378,8 @@ class Plat {
   deck = 0;
   /** Hull top (gunwale) height at x. */
   sheer: (x: number) => number = () => 0;
+  /** Bulwark height above the sheer at x (lower toward a raised bow, so the helm sees over it). */
+  bw: ((x: number) => number) | null = null;
   constructor(c: Ctx, o: { bow: number; stern: number; sternInset?: number; bowLen?: number }) {
     this.c0 = Math.round(c.xr + 0.5);
     this.n = Math.round(c.xf - c.xr);
@@ -525,7 +546,9 @@ function lookOf(c: Ctx): Look {
   if (material === 'wood') {
     k = { hull: 0x9a6a3c, bottom: 0x5a3c26, inner: 0xa67848, cap: 0x6e4a2a, deck: 0xb08a58, cabin: 0xa2743e, roof: 0x7e5632, trim: 0x4a3020, canvas: CANVAS, slash: null, hullF: F.ribbed, deckF: F.ribbed, wallF: F.ribbed };
     // an armed sailing ship: tarred black-brown sides (the ochre wale and gun ports go on in monoHull)
-    if (kind === 'galleon') Object.assign(k, { hull: 0x5a3e28, bottom: 0x3a2a1e, cabin: 0x6e4c2c, roof: 0x8a6a40 });
+    if (kind === 'galleon') Object.assign(k, { hull: 0x5a3e28, bottom: 0x3a2a1e, cabin: 0x8a5c30, roof: 0x9a7a4c });
+    // a yacht: varnished hull, the coachroof painted cream under a canvas-covered top
+    if (kind === 'sailboat') Object.assign(k, { cabin: 0xe6dec6, roof: 0xc4bca4, wallF: F.light });
   } else if (material === 'steel') {
     if (official) k = { hull: 0xf0f0ea, bottom: 0x8a2e24, inner: 0xd8d8d2, cap: 0xb8bcc0, deck: 0x8c9196, cabin: 0xf0f0ea, roof: 0xd0d2d0, trim: 0x30343a, canvas: 0x2f5f95, slash: guns ? 0xe0531c : 0x1f5fb0, hullF: F.light, deckF: F.floor, wallF: F.light };
     else if (guns) k = { hull: 0x7c858c, bottom: 0x5a2e28, inner: 0x868e94, cap: 0x5c6369, deck: 0x6a7076, cabin: 0x8a9298, roof: 0x70777d, trim: 0x30343a, canvas: 0x5a6a50, slash: null, hullF: F.armor, deckF: F.floor, wallF: F.armor };
@@ -536,7 +559,8 @@ function lookOf(c: Ctx): Look {
   } else if (material === 'carbon') {
     k = { hull: 0x2e3034, bottom: 0x1c1d20, inner: 0x3c3e42, cap: 0x8a1e1a, deck: 0x7a7c80, cabin: 0x3a3c40, roof: 0x2a2c30, trim: 0x8a1e1a, canvas: CANVAS, slash: null, hullF: F.metal, deckF: F.floor, wallF: F.metal };
     // a big carbon cruiser: bare weave below, a pale coachroof and house so it isn't one black block
-    if (kind === 'catamaran') Object.assign(k, { cabin: 0x50545a, roof: 0xdcdcd6, deck: 0x9a9da0, wallF: F.light, hullF: F.light });
+    // a big cruising cat: the hulls and house painted pale over the weave (black, its two hulls were one shadow), dark glazing
+    if (kind === 'catamaran') Object.assign(k, { hull: 0xd4d8dc, inner: 0xc0c4c8, cabin: 0xe6e8e6, roof: 0xf0f0ec, deck: 0x9a9ea4, wallF: F.light, hullF: F.light });
   } else {
     // plastic / rubber: one bright colour per vehicle
     const bright = material === 'rubber' ? 0xe8651c : BRIGHT[Math.floor(hash(c.v.uid, 3, 11) * BRIGHT.length) % BRIGHT.length];
@@ -573,19 +597,27 @@ interface Style {
   bow: number; stern: number;
   /** Thwarts instead of chairs, the motor on the transom: an open boat. */
   open: boolean;
+  /** The sheer's rise toward the stern (a galleon's), the share of the length the bow's rise is spread over. */
+  sternRise?: number; riseLen?: number;
+  /** Chine breadth at the stem as a share of the sheer's: below the usual 0.86 the bow flares. */
+  flare?: number;
+  /** How far a cabin top's centre line stands above its eaves. */
+  crown?: number;
+  /** Guard wires on stanchions along deck edges that have no bulwark. */
+  lifelines?: boolean;
 }
 
 const STYLES: Record<'rowboat' | 'motorboat' | 'skimmer' | 'workboat' | 'patrol' | 'barge' | 'sailboat' | 'catamaran' | 'galleon' | 'cutter' | 'hovercraft', Style> = {
   rowboat: { deck: 0.2, sheer: 0.6, bulwark: 0.12, roof: 1.75, bowRise: 0.14, keelBow: 0.5, t: 0.05, bow: 0, stern: 0.86, open: true },
   motorboat: { deck: 0.28, sheer: 0.8, bulwark: 0.15, roof: 1.8, bowRise: 0.14, keelBow: 0.45, t: 0.06, bow: 0, stern: 0.94, open: true },
-  skimmer: { deck: 0.4, sheer: 0.5, bulwark: 0.3, roof: 0.7, bowRise: 0, keelBow: 0.4, t: 0.06, bow: 0, stern: 0.94, open: false },
+  skimmer: { deck: 0.4, sheer: 0.5, bulwark: 0.3, roof: 0.7, bowRise: 0, keelBow: 0.4, t: 0.06, bow: 0.8, stern: 0.94, open: false, crown: 0.08 },
   workboat: { deck: 0.45, sheer: 0.72, bulwark: 0.42, roof: 2.0, bowRise: 0.3, keelBow: 0.45, t: 0.07, bow: 0, stern: 0.94, open: false },
-  patrol: { deck: 0.55, sheer: 0.72, bulwark: 0.5, roof: 2.0, bowRise: 0.35, keelBow: 0.4, t: 0.08, bow: 0, stern: 0.95, open: false },
+  patrol: { deck: 0.7, sheer: 0.85, bulwark: 0.5, roof: 2.0, bowRise: 0.55, keelBow: 0.4, t: 0.08, bow: 0, stern: 0.95, open: false, riseLen: 0.5, flare: 0.55, crown: 0.05, lifelines: true },
   barge: { deck: 0.3, sheer: 1.0, bulwark: 0.2, roof: 2.0, bowRise: 0, keelBow: 0.6, t: 0.22, bow: 0.88, stern: 0.88, open: false },
-  sailboat: { deck: 0.85, sheer: 0.98, bulwark: 0.5, roof: 1.95, bowRise: 0.4, keelBow: 0.4, t: 0.09, bow: 0, stern: 0.9, open: false },
-  catamaran: { deck: 1.0, sheer: 1.0, bulwark: 0.55, roof: 2.0, bowRise: 0, keelBow: 0.5, t: 0.08, bow: 0.72, stern: 1, open: false },
-  galleon: { deck: 1.3, sheer: 1.45, bulwark: 0.75, roof: 2.0, bowRise: 0.9, keelBow: 0.45, t: 0.12, bow: 0, stern: 0.88, open: false },
-  cutter: { deck: 1.25, sheer: 1.35, bulwark: 0.7, roof: 2.1, bowRise: 0.85, keelBow: 0.35, t: 0.1, bow: 0, stern: 0.96, open: false },
+  sailboat: { deck: 0.6, sheer: 1.05, bulwark: 0.28, roof: 1.7, bowRise: 0.45, keelBow: 0.4, t: 0.09, bow: 0, stern: 0.9, open: false, crown: 0.5 },
+  catamaran: { deck: 1.0, sheer: 1.0, bulwark: 0.55, roof: 1.95, bowRise: 0, keelBow: 0.5, t: 0.08, bow: 0.72, stern: 1, open: false, crown: 0.2, lifelines: true },
+  galleon: { deck: 1.3, sheer: 1.45, bulwark: 0.75, roof: 2.0, bowRise: 0.9, keelBow: 0.45, t: 0.12, bow: 0, stern: 0.88, open: false, sternRise: 0.35, crown: 0.08 },
+  cutter: { deck: 1.5, sheer: 1.6, bulwark: 0.7, roof: 2.1, bowRise: 0.95, keelBow: 0.35, t: 0.1, bow: 0, stern: 0.96, open: false, riseLen: 0.5, flare: 0.5, crown: 0.05, lifelines: true },
   hovercraft: { deck: 0.6, sheer: 0.72, bulwark: 0.15, roof: 1.6, bowRise: 0, keelBow: 0, t: 0.1, bow: 0.5, stern: 0.9, open: false },
 };
 
@@ -795,6 +827,130 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   const F = c.F, v = c.v, deck = P.deck, roofY = deck + S.roof;
   const TH = Math.min(0.07, S.t);
   const cells = [...c.cells.values()].filter((q) => q.hull);
+  const cabinPaint = (p: VehiclePart | null) => c.dent(p, look.cabin);
+  const isCloth = (q: Cell) => !!q.roof && /cloth/.test(q.roof.def.id);
+  const roofed = (q: Cell | undefined): boolean => !!q && q.hull && !c.wrecked && (q.roof ? q.roof.hp > 0 : q.cabin && c.around(q).some((o) => !!o.roof && o.roof.hp > 0 && !isCloth(o)));
+  const bw = (x: number) => (P.bw ? P.bw(x) : S.bulwark);
+  const gilt = c.tint(0xb8923c), wire = c.tint(0xb8bcc0);
+  const galleon = c.info.kind === 'galleon';
+
+  // --- the house's plan, in quarter cells -------------------------------------------------
+  // Every quarter of a cabin cell is indoors (roofed, at sole level) or out. On an inset house
+  // the wall cells that touch the hull's edge (the rim) are all outdoors: side deck, the wall
+  // on their inner edge, so the house is exactly the cells you can walk in. A ship's stern
+  // castle keeps more of the beam: its rim cells are cut through the middle. Any other wall
+  // cell between indoors and out is cut through its middle too (a bulkhead facing the deck).
+  // Walls are then drawn wherever indoors meets outdoors.
+  const K = (x: number, y: number) => { const o = c.at(x, y); return !!o && o.hull && o.cabin; };
+  const rim = (q: Cell | undefined) => !!q && c.inset && !galleon && q.cabin && !!q.wall && (c.around(q).length < 8 || c.around(q).some((o) => !o.hull));
+  const inside = (q: Cell, sx: number, sy: number) => q.cabin && !rim(q) && (!c.inset || !q.wall || (K(q.x + sx, q.y) && K(q.x, q.y + sy) && K(q.x + sx, q.y + sy)));
+  /** Quarter (sx, sy) of a cell as half-cell indices: it spans [i / 2, (i + 1) / 2] in x, j likewise in z. */
+  const qi = (q: Cell, sx: number, sy: number): [number, number] => [2 * q.x + (sx > 0 ? 0 : -1), 2 * q.y + (sy > 0 ? 0 : -1)];
+  const cellOfQ = (i: number, j: number) => c.at(Math.floor((i + 1) / 2), Math.floor((j + 1) / 2));
+  const QUARTERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+
+  /** One roof: a run of touching roof parts of a kind (cabin top or awning). */
+  interface Sec { cloth: boolean; lift: number; crown: number; x0: number; x1: number; z0: number; z1: number }
+  interface Quad { i: number; j: number; s: Sec; base: number }
+  const secOf = new Map<Cell, Sec>(), secs: Sec[] = [];
+  for (const q of cells) {
+    if (!q.roof || !roofed(q) || secOf.has(q)) continue;
+    const sec: Sec = { cloth: isCloth(q), lift: 0, crown: 0, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    secs.push(sec);
+    secOf.set(q, sec);
+    const stack = [q];
+    while (stack.length) {
+      const a = stack.pop()!;
+      for (const [dx, dy] of DIRS) {
+        const o = c.at(a.x + dx, a.y + dy);
+        if (!o || !o.hull || !o.roof || !roofed(o) || secOf.has(o) || isCloth(o) !== sec.cloth) continue;
+        secOf.set(o, sec);
+        stack.push(o);
+      }
+    }
+  }
+  const quads = new Map<string, Quad>();
+  for (const q of cells) {
+    if (!roofed(q)) continue;
+    for (const [sx, sy] of QUARTERS) {
+      if (q.cabin && !inside(q, sx, sy)) continue;
+      const sec = secOf.get(q) ?? [[sx, 0], [0, sy], [sx, sy], [-sx, 0], [0, -sy], [-sx, sy], [sx, -sy], [-sx, -sy]].map(([dx, dy]) => c.at(q.x + dx, q.y + dy)).map((o) => (o ? secOf.get(o) : undefined)).find((o) => o && !o.cloth);
+      if (!sec) continue;
+      const [i, j] = qi(q, sx, sy);
+      quads.set(`${i},${j}`, { i, j, s: sec, base: 0 });
+      sec.x0 = Math.min(sec.x0, i / 2); sec.x1 = Math.max(sec.x1, (i + 1) / 2);
+      sec.z0 = Math.min(sec.z0, j / 2); sec.z1 = Math.max(sec.z1, (j + 1) / 2);
+    }
+  }
+  const houses = secs.filter((o) => !o.cloth && o.x1 > o.x0).sort((a, b) => a.x0 - b.x0);
+  for (const sec of houses) sec.crown = Math.min(S.crown ?? 0.05, (sec.z1 - sec.z0) * 0.09);
+  // two houses in a row (a catamaran's cabin and saloon): the forward one stands a step higher
+  if (c.info.kind === 'catamaran' && houses.length > 1) houses[houses.length - 1].lift = 0.3;
+  for (const qd of quads.values()) {
+    // a galleon's stern castle steps up again at its after end: quarterdeck, then poop
+    const poop = galleon && !qd.s.cloth && qd.s.x1 - qd.s.x0 >= 4 && (qd.i + 0.5) / 2 < qd.s.x0 + 2.6;
+    qd.base = roofY + qd.s.lift + (poop ? 0.5 : 0);
+  }
+  /** A roof quarter's top at z: cambered across the boat. */
+  const topQ = (qd: Quad, z: number) => {
+    const hw = (qd.s.z1 - qd.s.z0) / 2, t = clamp((z - (qd.s.z0 + qd.s.z1) / 2) / Math.max(hw, 0.01), -1, 1);
+    return qd.base + qd.s.crown * (1 - t * t);
+  };
+  /** The roof's top over a plan point (the highest of the quarters meeting there), null under open sky. */
+  const roofAt = (x: number, z: number): number | null => {
+    let best: number | null = null;
+    for (const i of new Set([Math.floor(x * 2 - 1e-3), Math.floor(x * 2 + 1e-3)])) for (const j of new Set([Math.floor(z * 2 - 1e-3), Math.floor(z * 2 + 1e-3)])) {
+      const qd = quads.get(`${i},${j}`);
+      if (qd) best = Math.max(best ?? -Infinity, topQ(qd, z));
+    }
+    return best;
+  };
+
+  /** Turned posts under a rail (a ship's quarterdeck and gallery). */
+  const balustrade = (get: (tint: number) => GeomBuilder, A: P2, B: P2, ya: number, yb: number, out: V3, h = 0.5) => {
+    const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    if (len < 0.05) return;
+    const n = Math.max(1, Math.round(len / 0.25));
+    if (!c.far) for (let k = 0; k < n; k++) {
+      const m = mix2(A, B, (k + 0.5) / n), y = lerp(ya, yb, (k + 0.5) / n);
+      c.rod(get(look.hull), [m[0] - out[0] * 0.04, y, m[1] - out[2] * 0.04], [m[0] - out[0] * 0.04, y + h, m[1] - out[2] * 0.04], 0.028, 4, F.ribbed, 0.028, false);
+    }
+    c.slab(get(gilt), A, B, [ya + h, yb + h], [ya + h + 0.06, yb + h + 0.06], 0.08, out, F.metal);
+  };
+  const stanchions = new Set<string>();
+  /** Guard wires on stanchions from A to B. */
+  const lifeline = (A: P2, B: P2, ya: number, yb: number, h = 0.62) => {
+    if (c.far || Math.hypot(B[0] - A[0], B[1] - A[1]) < 0.05) return;
+    for (const [E, y] of [[A, ya], [B, yb]] as const) {
+      const k = `${E[0].toFixed(2)},${E[1].toFixed(2)}`;
+      if (stanchions.has(k)) continue;
+      stanchions.add(k);
+      c.rod(wire, [E[0], y, E[1]], [E[0], y + h, E[1]], 0.016, 4);
+    }
+    for (const f of [0.55, 1]) c.rod(wire, [A[0], ya + h * f, A[1]], [B[0], yb + h * f, B[1]], 0.009, 4, F.metal, 0.009, false);
+  };
+
+  // roofs (their own batch: the top-down view lifts them off)
+  const roofF = look.wallF === F.ribbed ? F.ribbed : F.metal;
+  for (const qd of quads.values()) {
+    const sec = qd.s, g = c.roof.get(sec.cloth ? look.canvas : look.roof), f = sec.cloth ? F.fabric : roofF;
+    const x0 = qd.i / 2, x1 = x0 + 0.5, z0 = qd.j / 2, z1 = z0 + 0.5, th = sec.cloth ? 0.03 : 0.09;
+    const pt = (x: number, z: number, d = 0, of: Quad = qd): V3 => { const [px, pz] = P.clip(x, z); return [px, topQ(of, z) + d, pz]; };
+    c.face(g, [pt(x0, z0), pt(x1, z0), pt(x1, z1), pt(x0, z1)], [0, 1, 0], f);
+    if (!c.far) c.face(g, [pt(x0, z0, -th), pt(x1, z0, -th), pt(x1, z1, -th), pt(x0, z1, -th)], [0, -1, 0], f);
+    for (const [di, dj] of DIRS) {
+      const o = quads.get(`${qd.i + di},${qd.j + dj}`);
+      const a: P2 = di ? [di > 0 ? x1 : x0, z0] : [x0, dj > 0 ? z1 : z0], b: P2 = di ? [a[0], z1] : [x1, a[1]];
+      // an eave (an awning's valance hangs a little), or the riser where the next roof is lower
+      if (!o) c.face(g, [pt(a[0], a[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1], sec.cloth ? -0.14 : -th), pt(b[0], b[1]), pt(a[0], a[1])], [di, 0, dj], f);
+      else if (o.base < qd.base - 0.05) c.face(g, [pt(a[0], a[1], 0, o), pt(b[0], b[1], 0, o), pt(b[0], b[1]), pt(a[0], a[1])], [di, 0, dj], f);
+      // a wooden ship's cabin top is a deck of its own: a rail round it and across each break
+      if (galleon && !sec.cloth && (!o || o.base < qd.base - 0.3)) {
+        const A = P.clip(a[0], a[1], 0.03), B = P.clip(b[0], b[1], 0.03);
+        balustrade((t) => c.roof.get(t), A, B, topQ(qd, a[1]), topQ(qd, b[1]), [di, 0, dj]);
+      }
+    }
+  }
   const posts = new Set<string>();
   const post = (x: number, z: number, y0: number, y1: number, tint: number) => {
     const [px, pz] = P.clip(x, z, 0.05), k = `${px.toFixed(2)},${pz.toFixed(2)}`;
@@ -802,73 +958,170 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     posts.add(k);
     c.box(tint, px - 0.04, y0, pz - 0.04, px + 0.04, y1, pz + 0.04, 0.01, F.dark);
   };
+  // an awning's poles: at each free corner (one or three of the four cells round it are under it)
+  for (const q of cells) {
+    if (!isCloth(q) || !roofed(q)) continue;
+    for (const [cx, cy] of QUARTERS) {
+      const n = [[0, 0], [cx, 0], [0, cy], [cx, cy]].filter(([dx, dy]) => { const o = c.at(q.x + dx, q.y + dy); return !!o && isCloth(o) && roofed(o); }).length;
+      if (n === 1 || n === 3) post(q.x + cx * 0.5, q.y + cy * 0.5, deck, roofAt(q.x + cx * 0.5, q.y + cy * 0.5) ?? roofY, c.tint(0xb8bcc0));
+    }
+  }
+
+  // --- walls ------------------------------------------------------------------------------
   /** A cell edge as a plan segment, pulled onto the outline where it faces open water. */
-  const edge = (q: Cell, dx: number, dy: number): [P2, P2, V3] | null => {
-    const m = 0.02;
+  const edge = (q: Cell, dx: number, dy: number, m = 0.02): [P2, P2, V3] | null => {
     let A: P2, B: P2;
     if (dy) { A = P.clip(q.x - 0.5, q.y + dy * 0.5, m); B = P.clip(q.x + 0.5, q.y + dy * 0.5, m); }
     else { A = P.clip(q.x + dx * 0.5, q.y - 0.5, m); B = P.clip(q.x + dx * 0.5, q.y + 0.5, m); }
     return Math.hypot(B[0] - A[0], B[1] - A[1]) < 0.05 ? null : [A, B, [dx, 0, dy]];
   };
-  const cabinPaint = (p: VehiclePart | null) => c.dent(p, look.cabin);
-  const roofed = (q: Cell | undefined): boolean => !!q && q.hull && q.cabin && !c.wrecked && (q.roof ? q.roof.hp > 0 : c.around(q).some((o) => o.roof && o.roof.hp > 0));
-  /** One wall of a cell along an edge: `ext` = on the hull's side (it stands on the gunwale, not the deck). */
-  const wall = (q: Cell, dx: number, dy: number, ext: boolean, top: number | null) => {
+  /** Windows painted on a boarded cabin wall from outside: without them a cabin is a crate. `lead`: one per cell, on its first half. */
+  const lights = (A: P2, B: P2, out: V3, lead: boolean) => {
+    const whole = Math.hypot(B[0] - A[0], B[1] - A[1]) > 0.75;
+    const rect = (a: number, b: number, y0: number, y1: number, tint: number, f: TileFrame, off: number) => {
+      const p0 = mix2(A, B, a), p1 = mix2(A, B, b), ox = out[0] * off, oz = out[2] * off;
+      c.face(tint, [[p0[0] + ox, y0, p0[1] + oz], [p1[0] + ox, y0, p1[1] + oz], [p1[0] + ox, y1, p1[1] + oz], [p0[0] + ox, y1, p0[1] + oz]], out, f);
+    };
+    const dark = c.tint(0x18242e);
+    // one window `w` wide in the middle of a cell
+    const one = (w: number, y0: number, y1: number, frame: number, fr = 0.05) => {
+      if (!lead && !whole) return;
+      const k = whole ? 1 : 2, a = whole ? 0.5 - w / 2 : 0.5 - w, b = whole ? 0.5 + w / 2 : 0.5 + w;
+      rect(a - fr * k, b + fr * k, y0 - fr, y1 + fr, frame, F.metal, 0.008);
+      rect(a, b, y0, y1, dark, F.dark, 0.014);
+    };
+    if (galleon && out[0] < -0.5) {
+      // the great cabin's stern lights: leaded panes in a gilt frame right across the transom
+      rect(0, 1, deck + 0.84, deck + 1.62, gilt, F.metal, 0.008);
+      rect(0.07, 0.93, deck + 0.92, deck + 1.54, dark, F.dark, 0.014);
+    } else if (galleon) {
+      one(0.34, deck + 1.0, deck + 1.45, gilt, 0.06);
+      rect(0, 1, deck + 0.62, deck + 0.7, gilt, F.metal, 0.008);
+      rect(0, 1, deck + 1.72, deck + 1.8, gilt, F.metal, 0.008);
+    }
+    else if (c.info.material === 'carbon') rect(0, 1, deck + 1.0, deck + 1.5, c.tint(0x14181c), F.dark, 0.008);
+    else if (c.info.material === 'wood') one(0.6, deck + 1.0, deck + 1.32, c.tint(0x7a5632), 0.04);
+    else one(0.42, deck + 1.0, deck + 1.45, look.trim, 0.04);
+  };
+  /**
+   * One length of cabin wall from A to B, its outer face on that line: boards, a half board
+   * (glazed above it when it is the cabin's outside), glass over a sill, or a door.
+   * `tp`: the roof's top at each end, null when there is no roof left over it.
+   */
+  const panel = (kind: WallKind, p: VehiclePart, A: P2, B: P2, tp: P2 | null, out: V3, ext: boolean, lead: boolean) => {
+    const dead = p.hp <= 0, fl: P2 = [deck, deck], up = (h: number): P2 => [h, h];
+    const paint = cabinPaint(kind === 'full' || kind === 'half' ? p : null), sill = deck + 0.92;
+    if (!tp) {
+      // nothing over it (a wreck): boards stand broken off, the glass is out
+      const h = Math.min(1.5, S.roof);
+      if (kind === 'full') c.slab(paint, A, B, fl, dead ? [deck + h * 0.45, deck + h * 0.25] : [deck + h, deck + h * 0.85], TH, out, look.wallF);
+      else if (kind !== 'door') c.slab(paint, A, B, fl, up(dead ? deck + 0.3 : sill), TH, out, look.wallF);
+      return;
+    }
+    const hd = Math.min(tp[0], tp[1]) - 0.14;
+    const header = () => c.slab(cabinPaint(null), A, B, up(hd), tp, TH, out, look.wallF);
+    const jambs = (y0: number) => { for (const E of [A, B]) post(E[0] - out[0] * TH * 0.5, E[1] - out[2] * TH * 0.5, y0, hd, look.trim); };
+    if (kind === 'full') {
+      c.slab(paint, A, B, fl, dead ? [lerp(deck, tp[0], 0.55), lerp(deck, tp[1], 0.3)] : tp, TH, out, look.wallF);
+      // (a robot's knee-high pod has no room for windows)
+      if (ext && !dead && hd > deck + 1.5) lights(A, B, out, lead);
+    } else if (kind === 'half') {
+      c.slab(paint, A, B, fl, up(dead ? deck + 0.3 : sill), TH, out, look.wallF);
+      if (ext && !dead) { c.pane(A, B, sill, hd, out); header(); jambs(sill); }
+    } else if (kind === 'glass') {
+      c.slab(paint, A, B, fl, up(sill), TH, out, look.wallF);
+      if (!dead) c.pane(A, B, sill, hd, out);
+      header();
+      jambs(sill);
+    } else {
+      // a door: the leaf when shut, the opening when open or broken off
+      header();
+      if (!p.open && !dead) {
+        const a = mix2(A, B, 0.06), b = mix2(A, B, 0.94);
+        c.slab(shade(cabinPaint(null), 0.72), a, b, fl, up(hd), TH * 0.7, out, look.wallF);
+        if (!c.far) {
+          const h = mix2(a, b, 0.8);
+          c.box(c.tint(0xb0a060), h[0] + out[0] * 0.03 - 0.025, deck + 0.95, h[1] + out[2] * 0.03 - 0.025, h[0] + out[0] * 0.03 + 0.025, deck + 1.0, h[1] + out[2] * 0.03 + 0.025, 0.01, F.chrome);
+        }
+      }
+      jambs(deck);
+    }
+  };
+  /**
+   * A cabin wall cell's own lengths of wall, from its middle toward each side: where indoors
+   * meets outdoors across that line, or (a partition, both sides indoors) toward the wall
+   * cells beside it. A rim cell's wall is on its inner edges instead.
+   */
+  const houseWall = (q: Cell) => {
+    const tops = (A: P2, B: P2): P2 | null => { const ta = roofAt(A[0], A[1]), tb = roofAt(B[0], B[1]); return ta !== null && tb !== null ? [ta, tb] : null; };
+    const off = TH / 2;
+    if (rim(q)) {
+      for (const [dx, dy] of DIRS) {
+        const o = c.at(q.x + dx, q.y + dy);
+        if (!o?.hull || !o.cabin) continue;
+        for (const g of [-1, 1]) {
+          if (!(dx ? inside(o, -dx, g) : inside(o, g, -dy))) continue;
+          const A: P2 = dx ? [q.x + dx * 0.5, q.y] : [q.x, q.y + dy * 0.5], B: P2 = dx ? [A[0], q.y + g * 0.5] : [q.x + g * 0.5, A[1]];
+          panel(q.wall!, q.wp!, A, B, tops(A, B), [-dx, 0, -dy], true, g < 0);
+        }
+      }
+      return;
+    }
+    const nb = DIRS.map(([dx, dy]) => { const o = c.at(q.x + dx, q.y + dy); return !!o?.hull && !!o.wall && o.cabin; });
+    // a partition alone, or the end of a run: carry on to the far edge so the run closes its cell
+    const count = nb.filter(Boolean).length;
+    const run = (i: number) => nb[i] || (count === 0 && i >= 2) || (count === 1 && nb[i ^ 1]);
+    for (let i = 0; i < 4; i++) {
+      const [dx, dy] = DIRS[i];
+      const ins = [-1, 1].map((g) => (dx ? inside(q, dx, g) : inside(q, g, dy)));
+      // out of doors on both sides: not part of the house at all
+      if (!ins[0] && !ins[1]) continue;
+      if (ins[0] && ins[1] && !run(i)) continue;
+      const A: P2 = [q.x, q.y], B: P2 = P.clip(q.x + dx * 0.5, q.y + dy * 0.5, 0.02);
+      if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 0.05) continue;
+      const ext = ins[0] !== ins[1], g = ext && !ins[0] ? -1 : 1;
+      const out: V3 = dx ? [0, 0, g] : [g, 0, 0];
+      const A2: P2 = [A[0] + out[0] * off, A[1] + out[2] * off], B2: P2 = [B[0] + out[0] * off, B[1] + out[2] * off];
+      panel(q.wall!, q.wp!, A2, B2, tops(A, B), out, ext, i === 0 || i === 2);
+    }
+  };
+  /** A bulwark board (a gate, a screen, a lone board) on the hull's edge: it stands on the gunwale. */
+  const wall = (q: Cell, dx: number, dy: number) => {
     const e = edge(q, dx, dy);
     if (!e || !q.wall) return;
     const [A, B, out] = e, p = q.wp!, dead = p.hp <= 0;
-    const foot: P2 = ext ? [P.sheer(A[0]) - 0.01, P.sheer(B[0]) - 0.01] : [deck, deck];
-    const rail: P2 = ext ? [P.sheer(A[0]) + S.bulwark, P.sheer(B[0]) + S.bulwark] : [deck + 0.9, deck + 0.9];
+    const foot: P2 = [P.sheer(A[0]) - 0.01, P.sheer(B[0]) - 0.01];
+    const rail: P2 = [P.sheer(A[0]) + bw(A[0]), P.sheer(B[0]) + bw(B[0])];
     const up = (h: number): P2 => [h, h];
-    const full = top ?? Math.max(rail[0], rail[1]) + 0.75;
     if (q.wall === 'half') {
       // a destroyed bulwark is a gap with a splintered stub
       if (dead) c.slab(c.dent(p, look.hull), A, B, foot, [lerp(foot[0], rail[0], 0.3), lerp(foot[1], rail[1], 0.45)], TH, out, look.wallF);
       else {
-        c.slab(top === null ? look.hull : cabinPaint(p), A, B, foot, rail, TH, out, look.wallF);
+        c.slab(look.hull, A, B, foot, rail, TH, out, look.wallF);
         if (!c.far) c.slab(look.cap, A, B, rail, [rail[0] + 0.04, rail[1] + 0.04], TH + 0.03, out, F.metal);
       }
     } else if (q.wall === 'full') {
+      const full = Math.max(rail[0], rail[1]) + 0.75;
       c.slab(cabinPaint(p), A, B, foot, dead ? [lerp(foot[0], full, 0.55), lerp(foot[1], full, 0.3)] : up(full), TH, out, look.wallF);
-      if (c.info.kind === 'galleon' && ext && dx < 0 && !dead && top !== null && !c.far) {
-        // the great cabin's stern lights: leaded panes in gilt frames across the transom
-        const y0 = Math.max(foot[0], foot[1]) + 0.75, w = (a: number, b: number, lo: number, hi: number, o: number, tint: number, f: TileFrame) => {
-          const p0 = mix2(A, B, a), p1 = mix2(A, B, b);
-          c.face(tint, [[p0[0] - o, y0 + lo, p0[1]], [p1[0] - o, y0 + lo, p1[1]], [p1[0] - o, y0 + hi, p1[1]], [p0[0] - o, y0 + hi, p0[1]]], [-1, 0, 0], f);
-        };
-        w(0.12, 0.88, -0.06, 0.76, 0.008, c.tint(0xb8923c), F.metal);
-        w(0.18, 0.82, 0, 0.7, 0.014, c.tint(0x1c2c3c), F.dark);
-        w(0.485, 0.515, 0, 0.7, 0.018, c.tint(0xb8923c), F.metal);
-      }
     } else if (q.wall === 'glass') {
-      const sill = Math.max(foot[0], foot[1], deck + 0.95), head = top === null ? sill + 0.55 : full - 0.14;
+      const sill = Math.max(foot[0], foot[1], deck + 0.95);
       c.slab(cabinPaint(null), A, B, foot, up(sill), TH, out, look.wallF);
-      if (!dead) c.pane(A, B, sill, head, out);
-      if (top !== null) c.slab(cabinPaint(null), A, B, up(head), up(full), TH, out, look.wallF);
-      for (const E of [A, B]) post(E[0], E[1], sill, top === null ? head : full, look.trim);
+      if (!dead) c.pane(A, B, sill, sill + 0.55, out);
+      for (const E of [A, B]) post(E[0], E[1], sill, sill + 0.55, look.trim);
     } else {
-      // a door (or a gate in the bulwark): the leaf when shut, the opening when open or broken off
-      const head = top === null ? Math.max(rail[0], rail[1]) : full - 0.14;
-      if (top !== null) c.slab(cabinPaint(null), A, B, up(head), up(full), TH, out, look.wallF);
-      if (!p.open && !dead) {
-        const a = mix2(A, B, 0.06), b = mix2(A, B, 0.94);
-        c.slab(shade(cabinPaint(null), 0.72), a, b, top === null ? foot : up(Math.max(foot[0], foot[1])), top === null ? rail : up(head), TH * 0.7, out, look.wallF);
-        if (!c.far) {
-          const h = mix2(a, b, 0.8), o: V3 = [out[0] * 0.03, 0, out[2] * 0.03];
-          c.box(c.tint(0xb0a060), h[0] + o[0] - 0.025, lerp(foot[0], head, 0.5), h[1] + o[2] - 0.025, h[0] + o[0] + 0.025, lerp(foot[0], head, 0.5) + 0.05, h[1] + o[2] + 0.025, 0.01, F.chrome);
-        }
-      }
-      for (const E of [A, B]) post(E[0], E[1], Math.max(foot[0], foot[1]), head, look.trim);
+      // a gate in the bulwark: the leaf when shut, the opening when open or broken off
+      if (!p.open && !dead) c.slab(shade(look.hull, 0.72), mix2(A, B, 0.06), mix2(A, B, 0.94), foot, rail, TH * 0.7, out, look.wallF);
+      for (const E of [A, B]) post(E[0], E[1], Math.max(foot[0], foot[1]), Math.max(rail[0], rail[1]), look.trim);
     }
   };
-  /** A wall cell with no outside edge: a bulkhead / gun tub / windscreen through its middle, toward its wall neighbours. */
-  const through = (q: Cell, top: number | null) => {
+  /** A board cell with no outside edge and no cabin: a gun tub / a console with a windscreen through its middle, toward its wall neighbours. */
+  const through = (q: Cell) => {
     const p = q.wp!, dead = p.hp <= 0;
     const nb = DIRS.map(([dx, dy]) => c.at(q.x + dx, q.y + dy)).map((o) => !!o?.hull && !!o.wall);
     // alone, or the end of a run: carry on to the far edge so the run closes its cell
     const count = nb.filter(Boolean).length;
     const run = (i: number) => nb[i] || (count === 0 && i >= 2) || (count === 1 && nb[i ^ 1]);
-    const h = q.wall === 'half' ? deck + 0.9 : top ?? deck + (q.wall === 'glass' ? 0.8 : 1.6);
+    const h = deck + (q.wall === 'half' ? 0.9 : q.wall === 'glass' ? 0.8 : 1.6);
     for (let i = 0; i < 4; i++) {
       if (!run(i)) continue;
       const [dx, dy] = DIRS[i];
@@ -878,16 +1131,13 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
       const off = TH / 2, A2: P2 = [A[0] + out[0] * off, A[1] + out[2] * off], B2: P2 = [B[0] + out[0] * off, B[1] + out[2] * off];
       if (q.wall === 'door') {
         if (!p.open && !dead) c.slab(shade(cabinPaint(null), 0.72), A2, B2, [deck, deck], [h - 0.14, h - 0.14], TH * 0.7, out, look.wallF);
-        if (top !== null) c.slab(cabinPaint(null), A2, B2, [h - 0.14, h - 0.14], [h, h], TH, out, look.wallF);
       } else if (q.wall === 'glass') {
-        // a console with a screen on it (motor boats), or a glazed bulkhead under a roof
-        const sill = top === null ? h : deck + 0.95;
-        c.slab(cabinPaint(null), A2, B2, [deck, deck], [sill, sill], top === null ? 0.2 : TH, out, look.wallF);
-        if (!dead) c.pane(A2, B2, sill, top === null ? sill + 0.5 : h - 0.14, out);
-        if (top !== null) c.slab(cabinPaint(null), A2, B2, [h - 0.14, h - 0.14], [h, h], TH, out, look.wallF);
+        // a console with a screen on it (motor boats)
+        c.slab(cabinPaint(null), A2, B2, [deck, deck], [h, h], 0.2, out, look.wallF);
+        if (!dead) c.pane(A2, B2, h, h + 0.5, out);
       } else c.slab(cabinPaint(p), A2, B2, [deck, deck], dead ? [lerp(deck, h, 0.4), lerp(deck, h, 0.25)] : [h, h], TH, out, look.wallF);
     }
-    if (q.wall === 'glass' && top === null && !dead && !c.far) {
+    if (q.wall === 'glass' && !dead && !c.far) {
       // the screen's frame
       const zs = [q.y - (nb[3] ? 0.5 : 0.47), q.y + (nb[2] ? 0.5 : 0.47)].map((z) => P.clip(q.x, z, 0.03)[1]);
       c.rod(look.trim, [q.x + TH / 2, h + 0.5, zs[0]], [q.x + TH / 2, h + 0.5, zs[1]], 0.018, 4, F.dark);
@@ -900,51 +1150,135 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   for (const q of cells) {
     if (!q.wall) continue;
     let drawn = false;
+    if (q.cabin) {
+      // a house with deck all round it (a cutter's): its walls are the outer edges of its wall cells
+      if (!c.inset) for (const [dx, dy] of DIRS) {
+        if (K(q.x + dx, q.y + dy)) continue;
+        const e = edge(q, dx, dy);
+        if (!e) continue;
+        const ta = roofAt(e[0][0], e[0][1]), tb = roofAt(e[1][0], e[1][1]);
+        panel(q.wall, q.wp!, e[0], e[1], ta !== null && tb !== null ? [ta, tb] : null, e[2], true, true);
+        drawn = true;
+      }
+      if (!drawn) houseWall(q);
+      continue;
+    }
     for (const [dx, dy] of DIRS) {
-      const o = c.at(q.x + dx, q.y + dy), ext = !o?.hull;
-      if (q.cabin ? !ext && o!.cabin : !ext) continue;
-      wall(q, dx, dy, ext, q.cabin ? roofY : null);
+      if (c.isHull(q.x + dx, q.y + dy)) continue;
+      wall(q, dx, dy);
       drawn = true;
     }
-    if (!drawn && (q.cabin || !elbow(q))) through(q, q.cabin && roofed(q) ? roofY : null);
+    if (!drawn && !elbow(q)) through(q);
   }
 
-  // roofs (their own batch: the top-down view lifts them off), posts under their free corners
-  for (const q of cells) {
-    if (!roofed(q)) continue;
-    const cloth = !!q.roof && /cloth/.test(q.roof.def.id);
-    const tint = cloth ? look.canvas : look.roof, g = c.roof.get(tint);
-    const y0 = cloth ? roofY + 0.04 : roofY, y1 = roofY + 0.08;
-    const k = (dx: number, dy: number): V3 => { const [x, z] = P.clip(q.x + dx * 0.5, q.y + dy * 0.5); return [x, 0, z]; };
-    const at = (p: V3, y: number): V3 => [p[0], y, p[2]];
-    const a = k(-1, -1), b = k(1, -1), d = k(1, 1), e = k(-1, 1);
-    c.face(g, [at(a, y1), at(b, y1), at(d, y1), at(e, y1)], [0, 1, 0], cloth ? F.fabric : F.metal);
-    c.face(g, [at(a, y0), at(b, y0), at(d, y0), at(e, y0)], [0, -1, 0], cloth ? F.fabric : F.metal);
-    for (const [dx, dy] of DIRS) {
-      if (roofed(c.at(q.x + dx, q.y + dy))) continue;
-      const [p0, p1] = dy ? [k(-1, dy), k(1, dy)] : [k(dx, -1), k(dx, 1)];
-      c.face(g, [at(p0, y0 - (cloth ? 0.12 : 0)), at(p1, y0 - (cloth ? 0.12 : 0)), at(p1, y1), at(p0, y1)], [dx, 0, dy], cloth ? F.fabric : F.metal);
+  // --- side decks round an inset house, guard rails -----------------------------------------
+  if (c.inset) {
+    const side = new Map<string, [number, number]>();
+    for (const q of cells) {
+      if (!q.cabin || !q.wall || q.wall === 'door' || (!c.around(q).some((o) => !o.hull) && c.around(q).length === 8)) continue;
+      for (const [sx, sy] of QUARTERS) if (!inside(q, sx, sy)) { const [i, j] = qi(q, sx, sy); side.set(`${i},${j}`, [i, j]); }
     }
-    for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      // a free corner of the roof: one or three of the four cells round it are under it
-      const n = [[0, 0], [cx, 0], [0, cy], [cx, cy]].filter(([dx, dy]) => roofed(c.at(q.x + dx, q.y + dy))).length;
-      if (n === 1 || n === 3) post(q.x + cx * 0.5, q.y + cy * 0.5, deck, roofY, cloth ? c.tint(0xb8bcc0) : look.trim);
+    for (const [i, j] of side.values()) {
+      const x0 = i / 2, x1 = x0 + 0.5, z0 = j / 2, z1 = z0 + 0.5;
+      const top = (x: number, z: number): V3 => { const [px, pz] = P.clip(x, z, 0.02); return [px, P.sheer(px) + 0.004, pz]; };
+      const raised = P.sheer((x0 + x1) / 2) - deck > 0.04;
+      if (raised) c.face(look.deck, [top(x0, z0), top(x1, z0), top(x1, z1), top(x0, z1)], [0, 1, 0], look.deckF);
+      for (const [di, dj] of DIRS) {
+        const k = `${i + di},${j + dj}`, o = cellOfQ(i + di, j + dj);
+        const a: P2 = di ? [di > 0 ? x1 : x0, z0] : [x0, dj > 0 ? z1 : z0], b: P2 = di ? [a[0], z1] : [x1, a[1]];
+        if (!o?.hull) {
+          // the hull's edge: a ship's gallery has a balustrade, a yacht guard wires
+          const A = P.clip(a[0], a[1], 0.05), B = P.clip(b[0], b[1], 0.05);
+          if (galleon) balustrade((t) => c.g(t), A, B, P.sheer(A[0]), P.sheer(B[0]), [di, 0, dj]);
+          else lifeline(A, B, P.sheer(A[0]), P.sheer(B[0]));
+        } else if (raised && !side.has(k) && !(o.cabin && inside(o, (i + di) % 2 === 0 ? 1 : -1, (j + dj) % 2 === 0 ? 1 : -1))) {
+          // the step down to the sole where the side deck ends (a door's cell, the open deck)
+          const ta = top(a[0], a[1]), tb = top(b[0], b[1]);
+          c.face(look.inner, [[ta[0], deck, ta[2]], [tb[0], deck, tb[2]], tb, ta], [di, 0, dj], look.hullF);
+        }
+      }
     }
   }
-  // a wooden ship's cabin top is a deck of its own: a rail round it (the tall stern of a galleon)
-  if (c.info.kind === 'galleon' && !c.far) for (const q of cells) {
-    if (!roofed(q)) continue;
+  if (S.lifelines) for (const q of cells) {
+    if (q.wall) continue;
     for (const [dx, dy] of DIRS) {
-      if (roofed(c.at(q.x + dx, q.y + dy))) continue;
-      const e = edge(q, dx, dy);
-      if (!e) continue;
-      const g = c.roof.get(look.hull);
-      c.slab(g, e[0], e[1], [roofY + 0.08, roofY + 0.08], [roofY + 0.5, roofY + 0.5], 0.06, e[2], F.ribbed);
-      c.slab(c.roof.get(c.tint(0xb8923c)), e[0], e[1], [roofY + 0.5, roofY + 0.5], [roofY + 0.56, roofY + 0.56], 0.09, e[2], F.metal);
+      if (c.isHull(q.x + dx, q.y + dy)) continue;
+      const e = edge(q, dx, dy, 0.05);
+      if (e) lifeline(e[0], e[1], P.sheer(e[0][0]), P.sheer(e[1][0]));
     }
   }
 
-  const topOf = (q: Cell) => (roofed(q) ? roofY + 0.08 : deck);
+  // --- what a ship carries on its house top (all above head height, in the roof batch) -------
+  const main = houses.length ? houses.reduce((a, b) => ((b.x1 - b.x0) * (b.z1 - b.z0) > (a.x1 - a.x0) * (a.z1 - a.z0) ? b : a)) : null;
+  if (main && (c.info.kind === 'cutter' || c.info.kind === 'patrol')) {
+    const R = (t: number) => c.roof.get(t);
+    const y = roofY + main.lift + main.crown, zc = (main.z0 + main.z1) / 2, len = main.x1 - main.x0, wid = main.z1 - main.z0;
+    const dark = c.tint(0x18242e), white = c.tint(0xe8e8e2), black = c.tint(BLACK);
+    let mastX = main.x0 + len * 0.3, mastY = y, mastH = 1.6;
+    if (c.info.kind === 'cutter' && len >= 3 && wid >= 3) {
+      // the bridge: a glazed deckhouse on the forward half of the house top, windows all round
+      const bx0 = main.x0 + len * 0.44, bx1 = main.x1 - 0.2, bz0 = main.z0 + 0.55, bz1 = main.z1 - 0.55, h = 1.3;
+      c.box(R(look.cabin), bx0, y, bz0, bx1, y + h, bz1, 0.04, F.light);
+      c.box(R(look.roof), bx0 - 0.1, y + h, bz0 - 0.14, bx1 + 0.3, y + h + 0.07, bz1 + 0.14, 0.02, F.metal);
+      const n = Math.max(2, Math.round((bz1 - bz0) / 0.75));
+      for (let k = 0; k < n; k++) {
+        const a = lerp(bz0 + 0.06, bz1 - 0.06, k / n) + 0.04, b = lerp(bz0 + 0.06, bz1 - 0.06, (k + 1) / n) - 0.04;
+        for (const [x, d] of [[bx1 + 0.008, 1], [bx0 - 0.008, -1]] as const) c.face(R(dark), [[x, y + 0.55, a], [x, y + 0.55, b], [x, y + 1.08, b], [x, y + 1.08, a]], [d, 0, 0], F.dark);
+      }
+      const m = Math.max(1, Math.round((bx1 - bx0) / 0.75));
+      for (let k = 0; k < m; k++) {
+        const a = lerp(bx0 + 0.06, bx1 - 0.06, k / m) + 0.04, b = lerp(bx0 + 0.06, bx1 - 0.06, (k + 1) / m) - 0.04;
+        for (const [z, d] of [[bz1 + 0.008, 1], [bz0 - 0.008, -1]] as const) c.face(R(dark), [[a, y + 0.55, z], [b, y + 0.55, z], [b, y + 1.08, z], [a, y + 1.08, z]], [0, 0, d], F.dark);
+      }
+      // the funnel abaft it: raked, the service's band round it, a black top
+      const fx = main.x0 + len * 0.2, fr = Math.min(0.55, wid * 0.14);
+      const at = (t: number): V3 => [fx - 0.3 * t, y + 1.9 * t, zc];
+      c.rod(R(look.cabin), at(0), at(0.55), fr, 10, F.light, fr * 0.92, false);
+      c.rod(R(look.slash ?? look.trim), at(0.55), at(0.78), fr * 0.92, 10, F.light, fr * 0.88, false);
+      c.rod(R(black), at(0.78), at(1), fr * 0.88, 10, F.dark, fr * 0.85);
+      // guard rails round the house top
+      if (!c.far) for (const [a, b] of [[[main.x0, main.z0], [main.x1, main.z0]], [[main.x0, main.z1], [main.x1, main.z1]], [[main.x0, main.z0], [main.x0, main.z1]]] as [P2, P2][]) {
+        for (const f of [0.3, 0.55]) c.rod(R(wire), [a[0], roofY + f, a[1]], [b[0], roofY + f, b[1]], 0.012, 4, F.metal, 0.012, false);
+        for (const E of [a, b]) c.rod(R(wire), [E[0], roofY, E[1]], [E[0], roofY + 0.55, E[1]], 0.018, 4);
+      }
+      mastX = bx0 + 0.45; mastY = y + h + 0.07; mastH = 2.8;
+    } else if (!c.far) {
+      // a patrol boat's brow over the wheelhouse windows
+      c.box(R(look.roof), main.x1 - 0.05, y - 0.02, main.z0 + 0.1, main.x1 + 0.22, y + 0.05, main.z1 - 0.1, 0.01, F.metal);
+    }
+    // the signal mast: a yard, a radar bar on its bracket, a dome
+    const g = R(look.trim);
+    c.rod(g, [mastX, mastY, zc], [mastX - 0.15, mastY + mastH, zc], 0.07, 6, F.dark, 0.035);
+    if (!c.far) {
+      c.rod(g, [mastX - 0.1, mastY + mastH * 0.72, zc - 0.8], [mastX - 0.1, mastY + mastH * 0.72, zc + 0.8], 0.025, 4, F.dark);
+      for (const s of [-1, 1]) c.rod(g, [mastX - 0.6, mastY, zc + s * 0.4], [mastX - 0.08, mastY + mastH * 0.6, zc], 0.025, 4, F.dark);
+      c.rod(g, [mastX, mastY + mastH * 0.42, zc], [mastX + 0.22, mastY + mastH * 0.42, zc], 0.03, 4, F.dark);
+    }
+    c.box(R(white), mastX + 0.14, mastY + mastH * 0.42 + 0.03, zc - 0.6, mastX + 0.3, mastY + mastH * 0.42 + 0.14, zc + 0.6, 0.03, F.light);
+    c.rod(R(white), [mastX - 0.15, mastY + mastH, zc], [mastX - 0.15, mastY + mastH + 0.22, zc], 0.13, 8, F.light, 0.07);
+  }
+  if (main && galleon && !c.far) {
+    // the stern lantern on its iron crook over the taffrail
+    const st = houses[0], z = (st.z0 + st.z1) / 2, y = (roofAt(st.x0 + 0.1, z) ?? roofY) + 0.56;
+    const R = (t: number) => c.roof.get(t);
+    c.rod(R(c.tint(BLACK)), [st.x0 + 0.12, y, z], [st.x0 + 0.12, y + 0.5, z], 0.025, 5, F.dark);
+    c.box(R(gilt), st.x0 + 0.02, y + 0.5, z - 0.1, st.x0 + 0.22, y + 0.56, z + 0.1, 0.03, F.metal);
+    c.box(R(gilt), st.x0 + 0.02, y + 0.8, z - 0.1, st.x0 + 0.22, y + 0.88, z + 0.1, 0.05, F.metal);
+    c.lamps.box(st.x0 + 0.05, c.Y(y + 0.56), z - 0.07, st.x0 + 0.19, c.Y(y + 0.8), z + 0.07, 63, F.light, F.light, c.Y(y + 0.56));
+  }
+  if (main && !c.far && (c.info.kind === 'sailboat' || c.info.kind === 'catamaran')) for (const sec of houses) {
+    // a yacht's coachroof: a sliding hatch, grab rails along it
+    const y = roofY + sec.lift + sec.crown, zc = (sec.z0 + sec.z1) / 2, R = (t: number) => c.roof.get(t);
+    c.box(R(look.trim), sec.x1 - 1.3, y - 0.02, zc - 0.4, sec.x1 - 0.5, y + 0.07, zc + 0.4, 0.02, roofF);
+    for (const g of [-1, 1]) {
+      const z = zc + g * (sec.z1 - sec.z0) * 0.3, yy = roofY + sec.lift + sec.crown * 0.64;
+      c.rod(R(look.cap), [sec.x0 + 0.6, yy + 0.07, z], [sec.x1 - 0.6, yy + 0.07, z], 0.018, 4, F.metal);
+      for (const x of [sec.x0 + 0.6, (sec.x0 + sec.x1) / 2, sec.x1 - 0.6]) c.rod(R(look.cap), [x, yy, z], [x, yy + 0.07, z], 0.015, 4, F.metal, 0.015, false);
+    }
+  }
+
+  const topOf = (q: Cell) => (roofed(q) ? roofAt(q.x, q.y) ?? deck : deck);
+
   const drv = helm(c);
   const sternCol = P.c0;
   let ride: RideAnchors | undefined;
@@ -952,7 +1286,8 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
   for (const q of cells) {
     const { x, y, ps } = q;
     const find = (f: string) => ps.find((p) => has(p, f));
-    if (!c.far) {
+    // (the far LOD drops what is indoors; a seat or a crate in an open boat is half of what it looks like)
+    if (!c.far || !(q.cabin && roofed(q))) {
       const s = find('SEAT') ?? find('BED');
       if (s) {
         const wooden = /wood|folding/.test(s.def.id);
@@ -978,8 +1313,12 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
       }
       const drum = ps.find((p) => has(p, 'FLUIDTANK') && /drum|barrel/.test(p.def.id));
       if (drum && !s) c.rod(c.dent(drum, 0x3a5a8a), [x, deck, y + 0.05], [x, deck + 0.85, y + 0.05], 0.28, 10, F.ribbed);
-      const scoop = find('SCOOP');
-      if (scoop) c.box(c.dent(scoop, 0x2a2c30), P.xf - 0.5, 0.08, P.zL(P.xf - 0.5) + 0.25, P.xf - 0.2, 0.3, P.zR(P.xf - 0.5) - 0.25, 0.03, F.fins);
+      const cold = ps.find((p) => /fridge|freezer|cooler/.test(p.def.id));
+      if (cold && !s) {
+        // the catch goes on ice: a white chest with a blue lid
+        c.box(c.dent(cold, 0xe8e8e2), x - 0.3, deck, y - 0.38, x + 0.3, deck + 0.44, y + 0.38, 0.04, F.light);
+        c.box(c.dent(cold, 0x2f6fb0), x - 0.32, deck + 0.44, y - 0.4, x + 0.32, deck + 0.5, y + 0.4, 0.03, F.light);
+      }
     }
     const eng = ps.find(isMotor);
     if (eng) {
@@ -1018,7 +1357,7 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
       c.box(BLACK, x - 0.08, topOf(q) + 0.45, y - 0.08, x + 0.08, topOf(q) + 0.58, y + 0.08, 0.03, F.dark);
     }
     const pad = ps.find((p) => has(p, 'MUSCLE_ARMS'));
-    if (pad && !c.far && pad.hp > 0) {
+    if (pad && pad.hp > 0) {
       if (S.open) {
         // oars shipped: laid on the thwarts along the inside of each gunwale, blades aft (out in
         // their rowlocks they would reach a metre past the cells), the rowlocks standing empty
@@ -1027,12 +1366,19 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
           const zin = (xx: number) => (s < 0 ? P.zL(xx) : P.zR(xx)) - s * (S.t + 0.1);
           const z = s < 0 ? Math.max(zin(xa), zin(xb)) : Math.min(zin(xa), zin(xb));
           const side = s < 0 ? P.zL(x + 0.2) : P.zR(x + 0.2), sh = P.sheer(x + 0.2);
-          c.rod(STEEL, [x + 0.2, sh, side - s * 0.03], [x + 0.2, sh + 0.07, side - s * 0.03], 0.02, 4);
+          if (!c.far) c.rod(STEEL, [x + 0.2, sh, side - s * 0.03], [x + 0.2, sh + 0.07, side - s * 0.03], 0.02, 4);
           oar(c, [xa, deck + 0.37, z], [xb, deck + 0.37, z]);
         }
       } else oar(c, [x + 0.4, deck + 0.05, y + 0.3], [x - 0.45, deck + 0.05, y + 0.38]);
     }
   }
+  // two beacons side by side are a light bar
+  const blinkers = v.parts.filter((p) => has(p, 'CIRCLE_LIGHT') && (has(p, 'EVENTURN') || has(p, 'ODDTURN')) && p.hp > 0);
+  if (blinkers.length >= 2 && !c.wrecked && new Set(blinkers.map((p) => p.mx)).size === 1) {
+    const q0 = c.at(blinkers[0].mx, blinkers[0].my), y0 = q0 ? topOf(q0) : deck, zs = blinkers.map((p) => p.my);
+    c.box(c.tint(BLACK), blinkers[0].mx - 0.09, y0, Math.min(...zs) - 0.2, blinkers[0].mx + 0.09, y0 + 0.06, Math.max(...zs) + 0.2, 0.02, F.dark);
+  }
+  workGear(c, P, S, look);
   // sails last: one rig per WIND_POWERED part
   for (const s of v.parts.filter((p) => has(p, 'WIND_POWERED'))) rig(c, P, s, look, c.info.kind === 'galleon');
 
@@ -1045,7 +1391,8 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     const wheel = drv.mx === sx && drv.my === sz && !has(drv, 'MUSCLE_ARMS') && !has(drv, 'WIND_POWERED');
     if (wheel) {
       const screenAhead = c.at(sx + 1, sz)?.wall === 'glass';
-      if (!c.far) {
+      const dq = c.at(sx, sz);
+      if (!c.far || !(dq && dq.cabin && roofed(dq))) {
         if (!screenAhead) c.box(c.tint(BLACK), sx + 0.4, deck, sz - 0.2, sx + 0.5, deck + 0.7, sz + 0.2, 0.04, F.dark);
         steeringWheel(c.g(c.tint(0x1e1e22)), sx + 0.46, c.Y(deck + 0.82), sz, 0.17, F.dark);
       }
@@ -1057,18 +1404,106 @@ function fitOut(c: Ctx, P: Plat, S: Style, look: Look): Pose {
     }
   }
   // seated against the backrest: the wheel is an arm's length ahead and below the sight line
-  return { eyeH: deck + (S.open ? 1.1 : 1.2), dx: d?.mx ?? 0, dz: d?.my ?? 0, eyeDx: -0.12, hasDriver: !!d && hasSeat, ride };
+  return { eyeH: deck + (S.open ? 1.1 : S.bowRise > 0.6 ? 1.4 : 1.2), dx: d?.mx ?? 0, dz: d?.my ?? 0, eyeDx: -0.12, hasDriver: !!d && hasSeat, ride };
 }
 
 const mix2 = (a: P2, b: P2, t: number): P2 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+
+/**
+ * What a working boat carries, read from its parts: rods in holders and a landing net where
+ * there is a fridge for the catch, a rack of air tanks, a boarding ladder and the diver-down
+ * flag where there is a cabin heater to come back to, a collection ramp for a SCOOP, bitts
+ * and cleats on a dumb barge.
+ */
+function workGear(c: Ctx, P: Plat, S: Style, look: Look): void {
+  if (c.wrecked) return;
+  const F = c.F, deck = P.deck, any = (re: RegExp) => c.v.parts.some((p) => re.test(p.def.id) && p.hp > 0);
+  const zc = (P.zl[0] + P.zr[0]) / 2, steel = c.tint(0xb8bcc0), black = c.tint(BLACK);
+  const xs = P.xr + 0.35, sh = P.sheer(xs);
+  if (any(/fridge|freezer|cooler/) && !S.open) {
+    // rods standing in holders on the stern quarters (their tips are overhead), a landing net against the bulwark
+    for (const g of [-1, 1]) for (const k of [0, 1]) {
+      const x = xs + k * 0.45, z = (g < 0 ? P.zL(x) : P.zR(x)) - g * 0.12;
+      c.rod(steel, [x, sh - 0.25, z], [x, sh + 0.12, z], 0.03, 5);
+      c.rod(black, [x, sh + 0.1, z], [x - 0.1 - k * 0.1, sh + 2.3, z - g * 0.05], 0.02, 4, F.dark, 0.008);
+      if (!c.far) c.box(black, x + 0.01, sh + 0.2, z - 0.035, x + 0.08, sh + 0.28, z + 0.035, 0.02, F.dark);
+    }
+    if (!c.far) {
+      const x = xs + 1.3, z = P.zR(x) - 0.16;
+      c.rod(steel, [x - 0.5, deck + 0.05, z], [x + 0.5, sh + 0.1, z], 0.012, 4);
+      c.rod(c.tint(0x2f6fb0), [x + 0.5, sh + 0.1, z - 0.04], [x + 0.56, sh + 0.14, z - 0.04], 0.2, 8, F.fins, 0.2, true, true);
+    }
+  }
+  if (any(/heater/) && !S.open) {
+    // dive tanks in a rack along the bulwark, a ladder over the transom, the diver-down flag
+    const x0 = xs + 0.9;
+    for (let k = 0; k < 4; k++) {
+      const x = x0 + k * 0.24, z = P.zL(x) + 0.2;
+      c.rod(c.tint(0xe2b714), [x, deck, z], [x, deck + 0.62, z], 0.09, 8, F.light);
+      c.rod(black, [x, deck + 0.62, z], [x, deck + 0.72, z], 0.035, 5, F.dark, 0.05);
+    }
+    c.box(steel, x0 - 0.14, deck + 0.34, P.zL(x0) + 0.3, x0 + 0.86, deck + 0.38, P.zL(x0) + 0.33, 0.005);
+    if (!c.far) {
+      for (const dz of [-0.2, 0.2]) c.rod(steel, [P.xr - 0.025, 0.12, zc + 0.5 + dz], [P.xr - 0.025, sh + 0.3, zc + 0.5 + dz], 0.016, 4);
+      for (let y = 0.2; y < sh; y += 0.22) c.rod(steel, [P.xr - 0.025, y, zc + 0.3], [P.xr - 0.025, y, zc + 0.7], 0.014, 4, F.metal, 0.014, false);
+    }
+    const fx = P.xr + 0.15, fz = P.zl[0] + 0.15, top = sh + 2.5;
+    c.rod(steel, [fx, sh, fz], [fx, top, fz], 0.016, 4);
+    c.sheet(c.tint(0xc8281e), [[fx + 0.02, top - 0.4, fz], [fx + 0.6, top - 0.4, fz], [fx + 0.6, top, fz], [fx + 0.02, top, fz]]);
+    for (const o of [-0.006, 0.006]) c.sheet(c.tint(0xe8e8e2), [[fx + 0.02, top - 0.08, fz + o], [fx + 0.02, top, fz + o], [fx + 0.14, top, fz + o], [fx + 0.6, top - 0.32, fz + o], [fx + 0.6, top - 0.4, fz + o], [fx + 0.48, top - 0.4, fz + o]]);
+  }
+  const scoop = c.find((p) => has(p, 'SCOOP'));
+  if (scoop && scoop.hp > 0) {
+    // the collection ramp: a mesh conveyor from the waterline at the bow up to the hopper, between two cheeks
+    const orange = c.tint(0xe0731c), xb = P.xf - 0.03, xa = P.xf - Math.min(1.0, (P.xf - P.xr) * 0.28);
+    const hw = Math.min((P.zR(xb) - P.zL(xb)) / 2 - 0.05, (P.zR(xa) - P.zL(xa)) / 2 - 0.2), m = (P.zL(xb) + P.zR(xb)) / 2;
+    const y0 = P.sheer(xb) * 0.35, y1 = P.sheer(xa) + 0.5;
+    c.sheet(c.tint(0x2a2c30), [[xb, y0, m - hw], [xb, y0, m + hw], [xa, y1, m + hw], [xa, y1, m - hw]], F.fins);
+    for (const g of [-1, 1]) {
+      const z = m + g * hw;
+      c.sheet(orange, [[xb, y0 - 0.04, z], [xb, y0 + 0.16, z], [xa, y1 + 0.16, z], [xa, P.sheer(xa), z]], F.light);
+      c.rod(orange, [xb, y0 + 0.16, z], [xa, y1 + 0.16, z], 0.03, 5, F.light);
+    }
+    c.rod(steel, [xb, y0, m - hw], [xb, y0, m + hw], 0.045, 6);
+    c.rod(steel, [xa, y1, m - hw], [xa, y1, m + hw], 0.045, 6);
+    if (!c.far) for (let k = 1; k < 5; k++) c.rod(orange, [lerp(xb, xa, k / 5), lerp(y0, y1, k / 5) + 0.02, m - hw], [lerp(xb, xa, k / 5), lerp(y0, y1, k / 5) + 0.02, m + hw], 0.014, 4, F.light, 0.014, false);
+  }
+  if (c.info.kind === 'barge') {
+    const yellow = c.tint(0xc8a020);
+    // a towing bitt on the bow, mooring bitts at the corners, cleats along the side decks
+    const xb = P.xf - S.t * 0.6, mb = (P.zL(xb) + P.zR(xb)) / 2, yb = P.sheer(xb);
+    for (const dz of [-0.22, 0.22]) c.rod(yellow, [xb, yb, mb + dz], [xb, yb + 0.38, mb + dz], 0.055, 6);
+    c.rod(yellow, [xb, yb + 0.27, mb - 0.36], [xb, yb + 0.27, mb + 0.36], 0.035, 5);
+    for (const x of [P.xr + 0.7, P.xf - 0.9]) for (const g of [-1, 1]) {
+      const z = (g < 0 ? P.zL(x) : P.zR(x)) - g * S.t * 0.5;
+      for (const dx of [-0.12, 0.12]) c.rod(yellow, [x + dx, P.sheer(x), z], [x + dx, P.sheer(x) + 0.22, z], 0.045, 6);
+    }
+    if (!c.far) for (let k = 2; k < P.n - 1; k += 2) for (const g of [-1, 1]) {
+      const x = P.xs[k], z = (g < 0 ? P.zL(x) : P.zR(x)) - g * S.t * 0.5, y = P.sheer(x);
+      c.box(black, x - 0.16, y + 0.05, z - 0.025, x + 0.16, y + 0.09, z + 0.025, 0.01, F.dark);
+      for (const dx of [-0.05, 0.05]) c.box(black, x + dx - 0.02, y, z - 0.02, x + dx + 0.02, y + 0.06, z + 0.02, 0.005, F.dark);
+      // frames up the inside of the hold
+      const zi = (g < 0 ? P.zL(x) : P.zR(x)) - g * (S.t + 0.03);
+      c.box(shade(look.inner, 0.8), x - 0.04, deck, Math.min(zi, zi - g * 0.05), x + 0.04, y - 0.02, Math.max(zi, zi - g * 0.05), 0.005, F.metal);
+    }
+    // hazard paint on the bow's rubbing edge
+    if (!c.far) for (let k = 0; k < 6; k++) {
+      const a = lerp(P.zL(P.xf), P.zR(P.xf), k / 6), b = lerp(P.zL(P.xf), P.zR(P.xf), (k + 1) / 6);
+      c.face(k % 2 ? black : yellow, [[P.xf + 0.006, yb - 0.22, a], [P.xf + 0.006, yb - 0.22, b], [P.xf + 0.006, yb - 0.02, b], [P.xf + 0.006, yb - 0.02, a]], [1, 0, 0], F.light);
+    }
+  }
+}
 
 // --- single hulls: rowboats to cutters ---------------------------------------------------
 
 /** Stations for a hull under the platform: sheer rising to the bow, the keel raked up to the stem. */
 function hullStations(P: Plat, S: Style, o: { bothEnds?: boolean; chine?: number; cf?: number } = {}): Sta[] {
   const n = P.n, len = P.xf - P.xr;
-  const Tb = clamp(len * 0.4, 1, 5), Tk = clamp(len * 0.3, 1, 4);
-  const sheer = (x: number) => S.sheer + S.bowRise * Math.pow(Math.max(0, 1 - (P.xf - x) / Tb), 2);
+  const Tb = clamp(len * (S.riseLen ?? 0.4), 1, S.riseLen ? 12 : 5), Tk = clamp(len * 0.3, 1, 4), Ts = clamp(len * 0.35, 1, 6);
+  const rise = (x: number) => Math.pow(Math.max(0, 1 - (P.xf - x) / Tb), 2);
+  const sheer = (x: number) => S.sheer + S.bowRise * rise(x) + (S.sternRise ?? 0) * Math.pow(Math.max(0, 1 - (x - P.xr) / Ts), 2);
+  // the bulwark stands lower on a bow that sweeps up, so the helm still sees the water over it
+  P.bw = (x) => S.bulwark * (1 - 0.5 * rise(x));
   const tip = (S.sheer + S.bowRise) * S.keelBow;
   const keel = (x: number) => {
     const d = o.bothEnds ? Math.min(P.xf - x, x - P.xr) : P.xf - x;
@@ -1082,7 +1517,7 @@ function hullStations(P: Plat, S: Style, o: { bothEnds?: boolean; chine?: number
   xs.sort((a, b) => a - b);
   return xs.map((x) => {
     const k = keel(x), s = sheer(x);
-    return { x, zl: P.zL(x), zr: P.zR(x), keel: k, chine: k + (s - k) * (o.chine ?? 0.2), cf: o.cf ?? 0.86, sheer: s };
+    return { x, zl: P.zL(x), zr: P.zR(x), keel: k, chine: k + (s - k) * (o.chine ?? 0.2), cf: lerp(o.cf ?? 0.86, S.flare ?? o.cf ?? 0.86, Math.sqrt(rise(x))), sheer: s };
   });
 }
 
@@ -1111,14 +1546,13 @@ function monoHull(c: Ctx, P: Plat, S: Style, look: Look, st: Sta[]): void {
     bottom: look.bottom, inner: look.inner, cap: look.cap, floor: look.deck, floorY: S.deck, t: S.t,
     sideF: look.hullF, innerF: look.hullF, floorF: look.deckF,
   });
-  if (c.far) return;
   const strip = (x0: number, x1: number, f0: number, f1: number, tint: number, off = 0.012, lean = 0, f: TileFrame = F.light) => {
     for (const g of [-1, 1]) c.face(tint, [sidePoint(P, st, x0, f0, g, off), sidePoint(P, st, x1, f0, g, off), sidePoint(P, st, x1 + lean, f1, g, off), sidePoint(P, st, x0 + lean, f1, g, off)], [0, 0.1, g], f);
   };
   for (let k = 0; k < P.n; k++) {
     const x0 = P.xs[k], x1 = P.xs[k + 1];
     // rubbing strake under the gunwale
-    strip(x0, x1, 0.86, 0.97, look.cap, 0.015, 0, F.metal);
+    if (!c.far) strip(x0, x1, 0.86, 0.97, look.cap, 0.015, 0, F.metal);
     if (c.info.kind === 'galleon') {
       // the ochre wale, and a gun port in every column that isn't bow or stern
       strip(x0, x1, 0.52, 0.66, c.tint(0xb8923c), 0.012, 0, F.metal);
@@ -1127,16 +1561,18 @@ function monoHull(c: Ctx, P: Plat, S: Style, look: Look, st: Sta[]): void {
     for (const g of [-1, 1]) {
       // a staved-in plank where the hull part on this side is destroyed
       const fl = c.at(P.c0 + k, g < 0 ? P.lo[k] : P.hi[k])?.float;
-      if (!fl || fl.hp > 0) continue;
+      if (!fl || fl.hp > 0 || c.far) continue;
       const pt = (dx: number, f: number) => sidePoint(P, st, x0 + dx, f, g, 0.016);
       c.face(0x151210, [pt(0.25, 0.3), pt(0.5, 0.18), pt(0.78, 0.38), pt(0.7, 0.72), pt(0.42, 0.8), pt(0.3, 0.6)], [0, 0.1, g], F.dark);
     }
   }
   if (look.slash !== null && P.n >= 4) {
     // the service slash: a broad band and a narrow one, leaning forward, a third of the way back from the bow
-    const xa = P.xf - Math.max(1.8, (P.xf - P.xr) * 0.36), w = Math.min(1.1, (P.xf - P.xr) * 0.08);
-    strip(xa, xa + w, 0.04, 0.84, look.slash, 0.013, w * 0.9);
-    strip(xa + w * 1.25, xa + w * 1.55, 0.04, 0.84, shade(look.slash, 0.55), 0.013, w * 0.9);
+    const xa = P.xf - Math.max(1.8, (P.xf - P.xr) * 0.36), w = Math.min(1.6, (P.xf - P.xr) * 0.085);
+    strip(xa, xa + w, 0.04, 0.84, look.slash, 0.013, w * 0.7);
+    strip(xa + w * 1.2, xa + w * 1.45, 0.04, 0.84, c.tint(0x1f4f95), 0.013, w * 0.7);
+    // and the stripe along the sheer aft of it
+    strip(P.xr + 0.1, xa, 0.7, 0.8, look.slash, 0.013);
   }
 }
 
@@ -1148,39 +1584,19 @@ function single(c: Ctx, kind: keyof typeof STYLES): Pose {
   const barge = kind === 'barge';
   const st = hullStations(P, S, { bothEnds: barge, cf: barge ? 0.95 : 0.86, chine: barge ? 0.12 : 0.2 });
   monoHull(c, P, S, look, st);
-  if (barge && !c.far) {
-    // mooring bitts on the side decks, a rust streak of a hold
-    for (const x of [P.xr + 0.7, P.xf - 0.7]) for (const g of [-1, 1]) {
-      const z = (g < 0 ? P.zL(x) : P.zR(x)) - g * S.t * 0.5;
-      for (const dx of [-0.12, 0.12]) c.rod(c.tint(0xb8a020), [x + dx, P.sheer(x), z], [x + dx, P.sheer(x) + 0.22, z], 0.045, 6);
+  if (S.bowRise >= 0.4 && !c.far) {
+    // a foredeck in the eyes of the boat, under the stemhead: the bow reads as a bow from above
+    // (it covers the board cells in the bow, nothing anybody stands in)
+    const L = clamp(P.xf - Math.max(...[...c.cells.values()].filter((q) => q.hull && !q.wall).map((q) => q.x + 0.5)), 0.8, 2.5), xa = P.xf - L;
+    const pt = (x: number, g: number): V3 => { const hb = Math.max(0, (P.zR(x) - P.zL(x)) / 2 - S.t * 0.6); return [x, P.sheer(x) - 0.03, (P.zL(x) + P.zR(x)) / 2 + g * hb]; };
+    for (let n = 0; n < 4; n++) {
+      const x0 = lerp(xa, P.xf, n / 4), x1 = lerp(xa, P.xf, (n + 1) / 4);
+      c.face(look.deck, [pt(x0, -1), pt(x1, -1), pt(x1, 1), pt(x0, 1)], [0, 1, 0], look.deckF);
     }
-  }
-  if (kind === 'cutter' || kind === 'patrol') mastAndRadar(c, P, S, look);
-  if (kind === 'galleon' && !c.far && !c.wrecked) {
-    // the stern lantern on its iron crook over the taffrail
-    const z = (P.zl[0] + P.zr[0]) / 2, y = S.deck + S.roof + 0.56;
-    c.rod(c.roof.get(c.tint(BLACK)), [P.xr + 0.12, y, z], [P.xr + 0.12, y + 0.5, z], 0.025, 5, c.F.dark);
-    c.box(c.roof.get(c.tint(0xb8923c)), P.xr + 0.02, y + 0.5, z - 0.1, P.xr + 0.22, y + 0.56, z + 0.1, 0.03, c.F.metal);
-    c.box(c.roof.get(c.tint(0xb8923c)), P.xr + 0.02, y + 0.8, z - 0.1, P.xr + 0.22, y + 0.88, z + 0.1, 0.05, c.F.metal);
-    c.lamps.box(P.xr + 0.05, c.Y(y + 0.56), z - 0.07, P.xr + 0.19, c.Y(y + 0.8), z + 0.07, 63, c.F.light, c.F.light, c.Y(y + 0.56));
+    const a = pt(xa, -1), b = pt(xa, 1);
+    c.face(look.inner, [[a[0], S.deck, a[2]], [b[0], S.deck, b[2]], b, a], [-1, 0, 0], look.hullF);
   }
   return fitOut(c, P, S, look);
-}
-
-/** A signal mast with a radar bar on the wheelhouse roof: what makes a grey box a patrol craft. */
-function mastAndRadar(c: Ctx, P: Plat, S: Style, look: Look): void {
-  if (c.far || c.wrecked) return;
-  const roofs = [...c.cells.values()].filter((q) => q.hull && q.roof && q.roof.hp > 0);
-  if (!roofs.length) return;
-  const x = Math.min(...roofs.map((q) => q.x)) + 0.1, zs = roofs.map((q) => q.y);
-  const z = (Math.min(...zs) + Math.max(...zs)) / 2, y = P.deck + S.roof + 0.08;
-  const g = c.roof.get(look.trim);
-  const h = c.info.kind === 'cutter' ? 2.6 : 1.5;
-  c.rod(g, [x, y, z], [x, y + h, z], 0.06, 6, c.F.dark, 0.035);
-  c.rod(g, [x, y + h * 0.7, z - 0.7], [x, y + h * 0.7, z + 0.7], 0.025, 4, c.F.dark);
-  for (const s of [-1, 1]) c.rod(g, [x - 0.5, y, z + s * 0.35], [x, y + h * 0.55, z], 0.025, 4, c.F.dark);
-  c.box(c.roof.get(c.tint(0xe8e8e2)), x + 0.02, y + h * 0.42, z - 0.5, x + 0.14, y + h * 0.42 + 0.1, z + 0.5, 0.03, c.F.light);
-  c.rod(g, [x + 0.08, y + h * 0.42 - 0.12, z], [x + 0.08, y + h * 0.42, z], 0.05, 6, c.F.dark);
 }
 
 // --- catamaran ---------------------------------------------------------------------------
@@ -1213,11 +1629,22 @@ function catamaran(c: Ctx): Pose {
     const flOf = (i: number) => c.at(Math.round((st[i].x + st[i + 1].x) / 2), out < 0 ? ya : yb)?.float ?? null;
     loft(c, st, { side: (i) => c.dent(flOf(i), look.hull), bottom: look.bottom, inner: look.inner, cap: look.cap, floor: look.deck, floorY: null, t: S.t, sideF: look.hullF, innerF: look.hullF, floorF: look.deckF });
   }
-  // the bridge deck: a slab over both hulls, its underside the tunnel roof
-  plate(c, look.deck, P, 0, S.deck, true, look.deckF);
-  band(c, look.hull, P, 0, under, 0, S.deck, true, look.hullF);
+  // the bridge deck: a slab over both hulls, its underside the tunnel roof. It stops a cell
+  // short of the stems, so the two bows stand clear with a net between them.
   const [il, ir] = inner.sort((a, b) => a - b);
-  c.face(look.bottom, [[P.xr, under, il], [P.xf, under, il], [P.xf, under, ir], [P.xr, under, ir]], [0, -1, 0], c.F.metal);
+  const xb = P.n >= 6 ? P.xs[P.n - 1] : P.xf;
+  for (let k = 0; k < P.n && P.xs[k] < xb - 1e-6; k++) {
+    const x0 = P.xs[k], x1 = Math.min(P.xs[k + 1], xb);
+    c.face(look.deck, [[x0, S.deck, P.zL(x0)], [x1, S.deck, P.zL(x1)], [x1, S.deck, P.zR(x1)], [x0, S.deck, P.zR(x0)]], [0, 1, 0], look.deckF);
+  }
+  c.face(look.hull, [[P.xr, under, P.zl[0]], [P.xr, under, P.zr[0]], [P.xr, S.deck, P.zr[0]], [P.xr, S.deck, P.zl[0]]], [-1, 0, 0], look.hullF);
+  c.face(look.hull, [[xb, under, il], [xb, under, ir], [xb, S.deck, ir], [xb, S.deck, il]], [1, 0, 0], look.hullF);
+  c.face(look.bottom, [[P.xr, under, il], [xb, under, il], [xb, under, ir], [P.xr, under, ir]], [0, -1, 0], c.F.metal);
+  if (xb < P.xf) {
+    const xn = P.xf - 0.3;
+    c.sheet(c.tint(0x1c1e22), [[xb, S.deck - 0.03, il + 0.04], [xn, S.deck - 0.03, il + 0.04], [xn, S.deck - 0.03, ir - 0.04], [xb, S.deck - 0.03, ir - 0.04]], c.F.fins);
+    c.rod(look.cap === look.trim ? c.tint(0x8a8c90) : look.cap, [xn, S.deck - 0.07, il - 0.1], [xn, S.deck - 0.07, ir + 0.1], 0.06, 6);
+  }
   if (!c.far) for (const g of [-1, 1]) {
     // a red cove line along each topside
     const z = g < 0 ? c.zl : c.zr;
