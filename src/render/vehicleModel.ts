@@ -8,6 +8,10 @@ import { seatTopOf } from '../game/chassis';
 import { liveryBody, paintSkin, sheetUv, skinLayout, skinLayoutInfo, SKIN_PPM, type SheetName, type Skin, type SkinInput, type SkinLayoutInfo } from './vehicleSkin';
 import { Batches, chamferBox, faceNormal, hash, mergeGeometries, partFrames, quad4, tube, wheel, type PartSwatch } from './vehicleGeom';
 import { buildBike } from './vehicleBikes';
+import { aircraft, buildAir } from './vehicleAir';
+import { boatHull, buildBoat } from './vehicleBoat';
+import { buildRail, railCar } from './vehicleRail';
+import { buildLight, lightRig } from './vehicleLight';
 import { buildFrame } from './vehicleFrame';
 import { armourHull, buildTank } from './vehicleTank';
 import { buildRoller, isCompactor } from './vehicleRoller';
@@ -320,6 +324,16 @@ export function buildVehicleModel(v: Vehicle, base: number, opts: { reuseSkinKey
     if (isCompactor(v)) return buildRoller(v, L, base, !!opts.far);
     const work = workMachine(v);
     if (work) return buildWork(v, L, base, work, !!opts.far);
+    // aircraft, watercraft, rail vehicles and light rigs (carts, quads, wagons): each module
+    // decides from the parts whether the grid is one of its own
+    const air = aircraft(v);
+    if (air) return buildAir(v, L, base, air, !!opts.far);
+    const boat = boatHull(v);
+    if (boat) return buildBoat(v, L, base, boat, !!opts.far);
+    const rail = railCar(v);
+    if (rail) return buildRail(v, L, base, rail, !!opts.far);
+    const light = lightRig(v);
+    if (light) return buildLight(v, L, base, light, !!opts.far);
     return buildFrame(v, L, base);
   }
   const p = L.p;
