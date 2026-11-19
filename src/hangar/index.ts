@@ -125,8 +125,17 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   };
   const place = (r: Row, at: [number, number], old: boolean): Vehicle => {
     // facing 0: mount +x is world +x, mount +y world +y, so the body centre lands on `at`
-    const v = make(r.id, Math.round(at[0] - r.cx - 0.5) + 0.5, Math.round(at[1] - r.cy - 0.5) + 0.5, st.wreck ? 1 : 0);
+    const v = make(r.id, Math.round(at[0] - r.cx - 0.5) + 0.5, Math.round(at[1] - r.cy - 0.5) + 0.5, 0);
     v.locked = false;
+    if (st.wreck) {
+      // BN's "disabled" spawn breaks a handful of parts, which most models shrug off. Burn it
+      // out instead: most parts destroyed (the same ones on both copies), a couple of flat tyres.
+      v.parts.forEach((q, i) => {
+        if (!q.def.flags.includes('WHEEL')) q.hp = (i * 7919) % 10 < 7 ? 0 : Math.round(q.def.durability * 0.2);
+      });
+      for (const w of v.wheels.slice(0, 2)) w.hp = 0;
+      v.version++;
+    }
     if (old) {
       legacyLook.add(v);
       const t = OLD_TEMPLATE[r.id];

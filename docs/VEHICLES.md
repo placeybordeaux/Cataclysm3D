@@ -502,7 +502,7 @@ What stays on the frame look, and why: `car_chassis`, the `*_test` grids, `custo
 whatever a player welds together that no builder recognises (a frame of parts is the honest
 shape of a home-made vehicle). Aircraft, boats, rail vehicles, carts, quads, golf carts,
 wagons and gun carriages have models of their own now (see "Aircraft, boats, rail, light rigs
-and tankers"): 12 of BN's 257 prototypes are left on the frame look (`none` is empty).
+and tankers"): 11 of BN's 257 prototypes are left on the frame look (`none` is empty).
 
 | | |
 | --- | --- |
@@ -537,10 +537,10 @@ may overhang).
 | `vehicleAir.ts` | `aircraft(v)`: `plane`, `jet`, `fighter`, `helicopter`, `airship` | 45 | a fuselage lofted along the grid's spine, aerofoils over the wing cells, rotors, props, pods, gear, envelopes and gondolas |
 | `vehicleBoat.ts` | `boatHull(v)`: 17 kinds from canoe to cutter | 23 | a hull fitted to the occupied cells, decks, cabins, rigs, outboards |
 | `vehicleRail.ts` | `railCar(v)`: `loco`, `trolley`, `hopper`, `tram`, `coach`, `draisine` | 8 | flanged wheels on axles and bogies, carbodies with walk-in interiors |
-| `vehicleLight.ts` | `lightRig(v)`: 20 kinds | 27 | carts, chairs, beds, quads, golf carts, wagons, the dog sled, gun carriages |
+| `vehicleLight.ts` | `lightRig(v)`: 21 kinds | 28 | carts, chairs, beds, quads, golf carts, wagons, the dog sled, gun carriages |
 | `vehicleTanker.ts` | `tankerLoad(v, L)` (a body-template add-on, not a frame) | 17 | the vessel over a tanker trailer's block of fluid tanks |
 
-12 prototypes are left on the frame look: BN's `*_test` rigs, `custom` and `car_chassis`.
+11 prototypes are left on the frame look: BN's `*_test` rigs, `custom` and `car_chassis`.
 
 **Aircraft (`vehicleAir.ts`).** `aircraft(v)` returns `airship` for balloon cells; `plane`,
 `jet` or `fighter` for wing parts (not a spoiler, which BN also flags WING), depending on
@@ -611,7 +611,10 @@ portable generator. A saddle between four corner wheels is a quad (no engine: it
 frame); a roofed bench on four small wheels with no glass is a golf cart; an animal harness
 with wooden wheels is a wagon (canvas on hoops where BN roofs the cells), with runners a dog
 sled; a gun on a wooden frame with a trail is a field carriage whose gun rides a pintle
-`TurretBuild`, so it is aimed and its muzzle found like any turret. Everything is drawn at
+`TurretBuild`, so it is aimed and its muzzle found like any turret. Spoilers on a long
+three-wide grid with a wheel at each corner, one seat, an engine and no roof are an open-wheel
+racing car (`racer`, BN's formula 1 car): nose cone, front and rear wings on end plates that go
+when their spoiler parts do, sidepods, airbox, slicks on wishbones, the driver reclined low. Everything is drawn at
 real size inside its cells (tests allow 8 cm past the cells for handles), with push handles at
 the rear because grabbed vehicles travel nose first. Riders straddle the quad, sit in the golf
 cart, wheelchair, wagon and sled, and stand side-on on the skateboard. A wreck (half its
