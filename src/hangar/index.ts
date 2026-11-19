@@ -113,7 +113,8 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   // ------------------------------------------------------------------ staging
   /** World centre of each copy: the pair stands side by side across the pad's long axis. */
   const centres = (r: Row): { before: [number, number]; after: [number, number] } => {
-    const gap = Math.max(1.5, Math.min(6, r.wid * 0.35));
+    // rotor blades and wing tips overhang the cells: wide craft stand further apart
+    const gap = Math.max(1.5, r.wid * 0.45 + (r.wid > 2 ? 1.5 : 0));
     const off = st.view === 'both' ? (r.wid + gap) / 2 : 0;
     return { before: [PAD.cx + 0.5, PAD.cy + 0.5 - off], after: [PAD.cx + 0.5, PAD.cy + 0.5 + off] };
   };
