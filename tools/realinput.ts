@@ -34,6 +34,7 @@ import { runoverScenarios } from './realinput_runover';
 import { perfScenarios } from './realinput_perf';
 import { drawnScenarios } from './realinput_drawn';
 import { chassisScenarios } from './realinput_chassis';
+import { newModelScenarios } from './realinput_newmodels';
 import { stairsScenarios } from './realinput_stairs';
 import { grabScenarios } from './realinput_grab';
 import { curtainsScenarios } from './realinput_curtains';
@@ -1624,6 +1625,7 @@ scenarios.splice(scenarios.findIndex(([n]) => n === 'move') + 1, 0, ...drawnScen
 scenarios.splice(scenarios.findIndex(([n]) => n === 'death'), 0, ...perfScenarios({ x: () => x, js, check, shot, toGameplay, sleep }));
 // Vehicles v3 chassis templates: a pickup, a box van and a bus driven through town.
 scenarios.splice(scenarios.findIndex(([n]) => n === 'death'), 0, ...chassisScenarios({ x: () => x, js, check, shot, toGameplay, sleep }));
+scenarios.splice(scenarios.findIndex(([n]) => n === 'death'), 0, ...newModelScenarios({ x: () => x, js, check, shot, toGameplay, sleep }));
 
 // Archery (draw, loose, why-missed, arrow recovery): last before 'death' — it leaves a bow, arrows and
 // a backpack in the inventory, which shifts the item lists the screen scenarios drag from.
