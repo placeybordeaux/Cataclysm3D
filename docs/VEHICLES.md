@@ -573,7 +573,13 @@ cell: bulwarks and cabin walls from boards, roofs into the roof batch, seats, he
 outboards, oars, and a rig (square sail, Bermuda sloop, or three-masted square rig). Paint
 comes from the parts: wood planking, Coast Guard white with an orange slash, police blue, grey
 armed steel, bright plastic, orange rubber, black carbon. Dead floats show as staved-in
-patches and a dead sail leaves a stump.
+patches and a dead sail leaves a stump. A cabin is a house standing on the hull: where
+BN's cabin walls are the hull's outermost cells, those cells are drawn as side deck and the
+wall goes on their inner edge (through their middle for a galleon's castle), so walls appear
+wherever an indoor quarter-cell meets an outdoor one. Cabin tops are cambered and stepped; a
+cloth roof is an awning on poles. The cutter's bridge, funnel and mast are dressing above head
+height in the roof batch. Seats, consoles and oars in open boats are kept at the distance LOD.
+The whole grid is one walkable `deckY`, so a cutter's aft deck isn't lower than its foredeck.
 
 *Waterline.* A hull is modelled resting on its keel at the tile's floor, which is how a
 beached boat sits. The water surface is drawn `WATER_DROP` (0.22 m) below the floor, so on a
