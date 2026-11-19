@@ -23,7 +23,7 @@ const make = (id: string, status = 0, seed = 1): Vehicle => spawnVehicle(vdata, 
 
 /** Every BN prototype this module draws, and as what. */
 const MINE: Record<string, LightKind> = {
-  quad_bike: 'quad', quad_bike_chassis: 'quad', golf_cart: 'golfcart', golf_cart_4seat: 'golfcart', unicycle: 'unicycle', skateboard: 'skateboard', wheelchair: 'wheelchair',
+  formula1_car: 'racer', quad_bike: 'quad', quad_bike_chassis: 'quad', golf_cart: 'golfcart', golf_cart_4seat: 'golfcart', unicycle: 'unicycle', skateboard: 'skateboard', wheelchair: 'wheelchair',
   // BN's laundry cart is part for part a shopping cart: read from the parts, it is one
   shopping_cart: 'shopping', laundry_cart: 'shopping', grocery_cart: 'grocery', luggage_cart: 'luggage', folding_wagon: 'foldwagon', wheelbarrow: 'wheelbarrow',
   food_cart: 'vendor', ice_cream_cart: 'vendor', water_cart: 'water', welding_cart: 'welder', swivel_chair: 'chair', hospital_bed: 'bed',
@@ -34,10 +34,10 @@ const MINE: Record<string, LightKind> = {
 /** Stay on the frame look (test rigs, bare grids) or belong to other models. */
 const NOT_MINE = [
   'engine_test', 'hispeed_split_test', 'cross_split_test', 'circle_split_test', 'solar_panel_test', 'turret_test', 'reactor_test', 'reactor_plutonium_generator_test',
-  'plutonium_generator_test', 'recharge_test', 'custom', 'car_chassis', 'formula1_car',
+  'plutonium_generator_test', 'recharge_test', 'custom', 'car_chassis', 'car_sports', 'plane_f35_lightning', 'motorcycle_plane',
   'car', 'tractor_plow', 'canoe', 'plane_small', 'motorcycle', 'bicycle', 'engine_crane', 'handjack', 'trolley', 'miniature_train_loco', 'sea_scooter', 'helicopter_gyro', 'tank_m1_abrams',
 ];
-const RIDDEN = ['quad_bike', 'quad_bike_chassis', 'golf_cart', 'golf_cart_4seat', 'unicycle', 'skateboard', 'wheelchair', 'uncovered_wagon', 'covered_wagon', 'dogsled'];
+const RIDDEN = ['formula1_car', 'quad_bike', 'quad_bike_chassis', 'golf_cart', 'golf_cart_4seat', 'unicycle', 'skateboard', 'wheelchair', 'uncovered_wagon', 'covered_wagon', 'dogsled'];
 
 const geos = (m: ModelBuild): THREE.BufferGeometry[] => [m.parts, m.roof, m.glass, m.lamps, m.tails, m.beacons].filter((g): g is THREE.BufferGeometry => !!g);
 const verts = (m: ModelBuild): number => geos(m).reduce((n, g) => n + g.getAttribute('position').count, 0) + (m.turrets ?? []).reduce((n, t) => n + t.mgs.reduce((k, g) => k + (g.geo?.getAttribute('position').count ?? 0), 0), 0);
@@ -125,6 +125,11 @@ describe('light rigs (vehicleLight.ts)', () => {
     expect(span('golf_cart', 2)).toBeLessThan(1.45);
     expect(h('golf_cart')).toBeGreaterThan(1.8);
     expect(h('covered_wagon')).toBeGreaterThan(h('uncovered_wagon') + 0.5);
+    // the racing car: low, 2 m wide over its tyres, shorter than BN's eight cells
+    expect(h('formula1_car')).toBeLessThan(1.15);
+    expect(span('formula1_car', 2)).toBeGreaterThan(1.9);
+    expect(span('formula1_car', 2)).toBeLessThan(2.15);
+    expect(span('formula1_car', 0)).toBeLessThan(6.6);
   });
 
   it('drops small detail at distance', () => {
@@ -191,6 +196,18 @@ describe('light rigs (vehicleLight.ts)', () => {
       const r = kill(id, pick);
       expect([id, r.after < r.before]).toEqual([id, true]);
     }
+    // the racing car loses the wing whose spoiler parts are destroyed, front or rear
+    const f1 = make('formula1_car');
+    const wingless = (pick: (mx: number) => boolean) => {
+      const w = make('formula1_car');
+      for (const p of w.parts) if (/^spoiler/.test(p.def.id) && pick(p.mx)) p.hp = 0;
+      w.version++;
+      return bounds(geos(buildVehicleModel(w, 0)!));
+    };
+    const whole = bounds(geos(buildVehicleModel(f1, 0)!));
+    expect(wingless((mx) => mx > 0).min[2]).toBeGreaterThan(whole.min[2] - 0.001);
+    expect(wingless((mx) => mx < -2).max[1]).toBeLessThan(whole.max[1] + 0.001);
+    expect(count(kill('formula1_car', (_f, pid) => /^spoiler/.test(pid)).v)).toBeLessThan(count(f1));
     // the canvas is the roof batch: all of it destroyed leaves bare hoops
     const wagon = kill('covered_wagon', (f) => f.includes('ROOF')).v;
     expect(buildVehicleModel(wagon, 0)!.roof).toBeNull();

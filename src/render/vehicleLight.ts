@@ -30,6 +30,8 @@ import type { TileFrame } from './textureSource';
 //  - two cells in a line: a cart with a human harness behind it (grocery cart), beds on every
 //    cell (hospital bed), appliances on every cell (food cart), a generator head and an engine
 //    with no seat (portable generator);
+//  - spoilers (BN flags them WING, like an aircraft's) on a long narrow grid with a wheel at each
+//    corner, one seat, an engine and no roof are an open-wheel racing car;
 //  - a saddle between four wheels at the corners is a quad (without an engine: its bare frame);
 //    a roofed two-abreast bench on four small wheels with no glass or doors is a golf cart;
 //  - an animal harness with wooden wheels and a seat is a wagon (covered if most of it has a
@@ -53,7 +55,7 @@ import type { TileFrame } from './textureSource';
 // the ground (+ `base`, the z-level's floor).
 
 export type LightKind =
-  | 'quad' | 'golfcart' | 'unicycle' | 'skateboard' | 'wheelchair'
+  | 'racer' | 'quad' | 'golfcart' | 'unicycle' | 'skateboard' | 'wheelchair'
   | 'shopping' | 'grocery' | 'luggage' | 'foldwagon' | 'wheelbarrow' | 'vendor' | 'water' | 'welder' | 'chair' | 'bed' | 'generator' | 'lighttower'
   | 'wagon' | 'sled' | 'carriage';
 
@@ -62,7 +64,9 @@ export interface LightInfo {
 }
 
 /** Other modules' vehicles (aircraft, boats), whatever else they carry. */
-const NOT_LIGHT = ['WING', 'ROTOR', 'BALLOON', 'PROPELLER', 'FLOATS'];
+const NOT_LIGHT = ['ROTOR', 'BALLOON', 'PROPELLER', 'FLOATS'];
+/** A racing car's wings: BN flags them WING for the downforce maths, but they lift nothing (as chassis/mapping.ts). */
+const isSpoiler = (p: VehiclePart): boolean => has(p, 'WING') && /^spoiler/.test(p.def.id);
 
 const BLACK = 0x222224, STEEL = 0x70747a, CHROME = 0xb8bcc2, RUST = 0x7a5a44;
 const WOOD = 0x9a7648, WOOD_DARK = 0x6e5234, IRON = 0x2c2e30, BRASS = 0xb8963c;
@@ -85,7 +89,7 @@ function cellsOf(v: Vehicle): [number, number][] {
 /** Is this (frame) grid a light rig, and which? null = not one: it stays a frame. Read from the parts, never the prototype id. */
 export function lightRig(v: Vehicle): LightInfo | null {
   if (!v.parts.length) return null;
-  if (v.parts.some((p) => NOT_LIGHT.some((f) => has(p, f)) || /^rail_wheel/.test(p.def.id) || isTrack(p) || isDrum(p))) return null;
+  if (v.parts.some((p) => NOT_LIGHT.some((f) => has(p, f)) || (has(p, 'WING') && !isSpoiler(p)) || /^rail_wheel/.test(p.def.id) || isTrack(p) || isDrum(p))) return null;
   const cells = cellsOf(v);
   const n = cells.length;
   const xs = cells.map(([x]) => x), ys = cells.map(([, y]) => y);
@@ -115,14 +119,25 @@ export function lightRig(v: Vehicle): LightInfo | null {
     return null;
   }
   if (!wheels.length) return null;
+  /** Four wheels, one at each corner of the grid's two wheel columns. */
+  const cornered = (): boolean => {
+    const y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const cols = new Set(wheels.map((w) => w.mx));
+    return wheels.length === 4 && cols.size === 2 && [...cols].every((x) => wheels.some((w) => w.mx === x && w.my === y0) && wheels.some((w) => w.mx === x && w.my === y1));
+  };
+  const spoilers = v.parts.filter(isSpoiler);
+  if (spoilers.length) {
+    // wings ahead of or behind the cockpit, not just a boot spoiler on a saloon
+    const wide = len >= 5 && wid === 3 && cornered();
+    if (spoilers.length >= 2 && wide && seats.length === 1 && seats[0].my > Math.min(...ys) && seats[0].my < Math.max(...ys) && motor && any('CONTROLS') && !any('ROOF') && !harness.length) return kind('racer');
+    return null;
+  }
   const boarded = any('FULL_BOARD') || any('WINDSHIELD') || any('WINDOW') || any('OPENABLE');
 
   const saddle = seats.find((p) => has(p, 'CONTROL_WITHOUT_HANDS') && /^saddle/.test(p.def.id));
   if (saddle && n > 1) {
     const y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const cols = new Set(wheels.map((w) => w.mx));
-    const corners = wheels.length === 4 && cols.size === 2 && [...cols].every((x) => wheels.some((w) => w.mx === x && w.my === y0) && wheels.some((w) => w.mx === x && w.my === y1));
-    if (corners && len <= 3 && wid === 3 && saddle.my > y0 && saddle.my < y1 && !boarded && !any('ROOF') && !any('HALF_BOARD') && !harness.length) return kind('quad');
+    if (cornered() && len <= 3 && wid === 3 && saddle.my > y0 && saddle.my < y1 && !boarded && !any('ROOF') && !any('HALF_BOARD') && !harness.length) return kind('quad');
     return null;
   }
   const small = wheels.every((w) => dia(w) <= 30);
@@ -352,6 +367,27 @@ class Ctx {
     if (this.far) { nu = nu >> 1; nv = nv >> 1; }
     for (let i = 1; i <= nu; i++) this.tube(tint, lerp3(a, b, i / (nu + 1)), lerp3(e, d, i / (nu + 1)), r, 3);
     for (let i = 1; i <= nv; i++) this.tube(tint, lerp3(a, e, i / (nv + 1)), lerp3(b, d, i / (nv + 1)), r, 3);
+  }
+  /**
+   * A body lofted through cross-sections along x, each [x, y0, y1, z centre, half width] with its
+   * top corners chamfered: a monocoque, a nose cone, sidepods (shapes that taper in plan, which
+   * a side profile extruded across z cannot).
+   */
+  hull(tint: number, st: [number, number, number, number, number][], f: TileFrame = this.skin(tint)): void {
+    if (st.length < 2) throw new Error('light rig hull needs two sections');
+    const g = this.g(tint);
+    const sec = ([x, y0, y1, zc, hw]: [number, number, number, number, number]): V3[] => {
+      const ch = Math.min(0.07, hw * 0.5, (y1 - y0) * 0.4);
+      return ([[-hw, y0], [hw, y0], [hw, y1 - ch], [hw - ch, y1], [-hw + ch, y1], [-hw, y1 - ch]] as const).map(([z, y]) => [x, this.Y(y), zc + z] as V3);
+    };
+    const mid = (ps: V3[]): V3 => [ps.reduce((n, q) => n + q[0], 0) / ps.length, ps.reduce((n, q) => n + q[1], 0) / ps.length, ps.reduce((n, q) => n + q[2], 0) / ps.length];
+    for (let i = 0; i + 1 < st.length; i++) {
+      const a = sec(st[i]), b = sec(st[i + 1]), c = mid([...a, ...b]);
+      const run = Math.abs(st[i + 1][0] - st[i][0]);
+      for (let k = 0; k < 6; k++) quadOut(g, c, a[k], a[(k + 1) % 6], b[(k + 1) % 6], b[k], f, [0, 0, 1, run]);
+      if (i === 0) for (let k = 0; k < 6; k++) triOut(g, c, mid(a), a[k], a[(k + 1) % 6], f);
+      if (i + 2 === st.length) for (let k = 0; k < 6; k++) triOut(g, c, mid(b), b[k], b[(k + 1) % 6], f);
+    }
   }
   /** A pneumatic / solid tyre on an axle along Z; flat on its rim when dead. */
   tyre(x: number, z: number, r: number, width: number, alive: boolean, rim: PartSwatch = 'rim', rimFrac = 0.62): void {
@@ -936,6 +972,112 @@ function skateboard(c: Ctx, x: number, z: number): Pose {
   };
 }
 
+function racer(c: Ctx): Pose {
+  const v = c.v;
+  const seat = c.need((p) => has(p, 'SEAT'), 'racing seat');
+  const sx = seat.mx, z = seat.my;
+  const X = (dx: number) => sx + dx;
+  const ws = v.wheels.filter(isWheel);
+  const fwx = Math.max(...ws.map((w) => w.mx)), rwx = Math.min(...ws.map((w) => w.mx));
+  // A real single-seater is about 5.6 m by 2 m; BN gives it 8 cells with a wheel cell at each
+  // end bar one. Drawn between the two (about 6.4 m): the axles pulled in from BN's wheel cells
+  // toward a real wheelbase, so the wings stop short of the outer edge of BN's spoiler cells
+  // rather than the car being stretched to fill them.
+  const fa = fwx - sx - 0.5, ra = rwx - sx + 1.0;
+  const paint = v.paint, carbon = 0x1c1c1e;
+  const spoilers = v.parts.filter(isSpoiler);
+  const front = spoilers.filter((p) => p.mx > fwx), rear = spoilers.filter((p) => p.mx <= rwx && p.def.location !== 'structure');
+  const vanes = spoilers.filter((p) => !front.includes(p) && !rear.includes(p));
+  const noseX = fa + 1.1;
+  // fat slicks, the rears fatter, bare on their uprights
+  const rf = 0.33, rr = 0.345, wf = 0.33, wr = 0.4, zf = 0.85, zr = 0.83;
+  for (const w of ws) {
+    const isF = w.mx === fwx, s = w.my > z ? 1 : -1;
+    c.tyre(X(isF ? fa : ra), z + s * (isF ? zf : zr), isF ? rf : rr, isF ? wf : wr, w.hp > 0, 'rim', 0.52);
+  }
+  // the plank and floor between the wheels
+  c.box(carbon, X(ra + 0.45), 0.05, z - 0.66, X(0.7), 0.09, z + 0.66, 0.1, c.F.dark);
+  // nose cone and the front of the tub, tapering to a point over the front wing
+  c.hull(paint, [[X(noseX), 0.17, 0.23, z, 0.05], [X(fa + 0.6), 0.15, 0.34, z, 0.11], [X(fa), 0.13, 0.47, z, 0.17], [X(1.4), 0.1, 0.56, z, 0.25], [X(0.62), 0.09, 0.62, z, 0.32]]);
+  // the tub: a floor and two high sides the driver sits down between
+  c.hull(paint, [[X(0.62), 0.09, 0.2, z, 0.32], [X(-0.5), 0.09, 0.2, z, 0.32]]);
+  for (const s of [-1, 1]) c.hull(paint, [[X(0.62), 0.2, 0.62, z + s * 0.27, 0.05], [X(-0.5), 0.2, 0.62, z + s * 0.27, 0.05]]);
+  // engine cover narrowing to the gearbox, the airbox and roll hoop over it running back into a spine
+  c.hull(paint, [[X(-0.5), 0.09, 0.62, z, 0.32], [X(-1.3), 0.1, 0.52, z, 0.24], [X(ra + 0.2), 0.14, 0.4, z, 0.14], [X(ra - 0.4), 0.18, 0.36, z, 0.1]]);
+  c.hull(paint, [[X(-0.5), 0.58, 1.08, z, 0.14], [X(-0.85), 0.55, 1.0, z, 0.13], [X(ra + 0.3), 0.38, 0.52, z, 0.04]]);
+  c.box(0x0c0c0e, X(-0.5), 0.8, z - 0.09, X(-0.49), 1.02, z + 0.09, 0.03, c.F.dark);
+  // sidepods: radiator mouths beside the cockpit, pinched in toward the rear tyres
+  for (const s of [-1, 1]) {
+    c.hull(paint, [[X(0.35), 0.1, 0.5, z + s * 0.5, 0.18], [X(-0.5), 0.1, 0.48, z + s * 0.48, 0.17], [X(ra + 0.65), 0.1, 0.34, z + s * 0.36, 0.1]]);
+    c.box(0x0c0c0e, X(0.35), 0.16, z + s * 0.5 - 0.14, X(0.36), 0.44, z + s * 0.5 + 0.14, 0.03, c.F.dark);
+  }
+  // wishbones, pushrods and track rods out to the uprights; driveshafts at the back
+  for (const s of [-1, 1]) {
+    const up = z + s * (zf - wf / 2 - 0.02);
+    for (const [y, yi] of [[0.2, 0.15], [0.46, 0.44]] as const) c.pipe(carbon, [[X(fa + 0.32), yi, z + s * 0.14], [X(fa), y, up], [X(fa - 0.35), yi, z + s * 0.19]], 0.014, 4, c.F.dark);
+    c.tube(carbon, [X(fa), 0.21, up], [X(fa - 0.05), 0.45, z + s * 0.17], 0.012, 4, c.F.dark);
+    if (!c.far) c.tube(carbon, [X(fa + 0.12), 0.4, up], [X(fa + 0.14), 0.38, z + s * 0.15], 0.01, 4, c.F.dark);
+    const ur = z + s * (zr - wr / 2 - 0.02);
+    for (const [y, yi] of [[0.2, 0.18], [0.48, 0.36]] as const) c.pipe(carbon, [[X(ra + 0.4), yi, z + s * 0.18], [X(ra), y, ur], [X(ra - 0.3), yi, z + s * 0.1]], 0.014, 4, c.F.dark);
+    c.tube(STEEL, [X(ra), rr, z + s * 0.1], [X(ra), rr, ur], 0.02, 5);
+  }
+  // front wing under the nose tip: a main plane and a flap each side between end plates, hung
+  // from the nose. BN has a spoiler part per third of it.
+  const fx0 = noseX - 0.42, fx1 = noseX + 0.02, span = 0.98;
+  for (const s of [-1, 0, 1]) {
+    const part = front.find((p) => Math.sign(p.my - z) === s);
+    if (front.length && (!part || part.hp <= 0)) continue;
+    const z0 = z + (s < 0 ? -span : s > 0 ? 0.33 : -0.33), z1 = z + (s < 0 ? -0.33 : s > 0 ? span : 0.33);
+    c.ext(carbon, [[X(fx0), 0.11], [X(fx1), 0.08], [X(fx1), 0.1], [X(fx0), 0.14]], z0, z1, c.F.dark);
+    if (s === 0) {
+      for (const q of [-1, 1]) c.tube(carbon, [X(noseX - 0.2), 0.12, z + q * 0.07], [X(noseX - 0.25), 0.2, z + q * 0.05], 0.012, 4, c.F.dark);
+      continue;
+    }
+    c.ext(paint, [[X(fx0 - 0.02), 0.25], [X(fx0 + 0.2), 0.15], [X(fx0 + 0.2), 0.17], [X(fx0 - 0.02), 0.28]], s < 0 ? z0 + 0.02 : z0 + 0.1, s < 0 ? z1 - 0.1 : z1 - 0.02);
+    const ez = z + s * span;
+    c.ext(paint, [[X(fx0 - 0.06), 0.06], [X(fx1), 0.06], [X(fx1), 0.2], [X(fx0 - 0.06), 0.32]], ez - 0.012, ez + 0.012);
+  }
+  // rear wing high on its end plates over the gearbox, a beam wing under it, the rain light
+  const wx0 = ra - 0.75, wx1 = ra - 0.2, wspan = 0.5;
+  c.box(carbon, X(ra - 0.52), 0.34, z - 0.02, X(ra - 0.38), 0.84, z + 0.02, 0.005, c.F.dark);
+  if (!rear.length || rear.some((p) => p.hp > 0)) {
+    for (const s of [-1, 1]) c.ext(paint, [[X(wx0), 0.3], [X(wx1), 0.3], [X(wx1 + 0.04), 1.0], [X(wx0), 1.0]], z + s * wspan - 0.012, z + s * wspan + 0.012);
+    c.ext(carbon, [[X(wx0 + 0.06), 0.9], [X(wx1 - 0.02), 0.8], [X(wx1 - 0.01), 0.83], [X(wx0 + 0.06), 0.95]], z - wspan, z + wspan, c.F.dark);
+    c.ext(paint, [[X(wx0 + 0.01), 0.99], [X(wx0 + 0.2), 0.93], [X(wx0 + 0.2), 0.95], [X(wx0 + 0.01), 1.0]], z - wspan, z + wspan);
+    c.ext(carbon, [[X(wx0 + 0.15), 0.42], [X(wx1 - 0.1), 0.38], [X(wx1 - 0.1), 0.4], [X(wx0 + 0.15), 0.45]], z - wspan, z + wspan, c.F.dark);
+  }
+  lampBox(c.tails, X(ra - 0.41), c.Y(0.27), z, 0.04, 0.05, -1);
+  // the floor's turning vanes ahead of the rear tyres, where BN hangs its side spoilers
+  for (const p of vanes) {
+    if (p.hp <= 0) continue;
+    const s = p.my > z ? 1 : -1;
+    c.ext(carbon, [[X(ra + 0.5), 0.09], [X(ra + 0.95), 0.09], [X(ra + 0.95), 0.11], [X(ra + 0.5), 0.2]], z + s * 0.66, z + s * 0.98, c.F.dark);
+    c.ext(paint, [[X(ra + 0.48), 0.07], [X(ra + 0.97), 0.07], [X(ra + 0.97), 0.16], [X(ra + 0.48), 0.26]], z + s * 0.98 - 0.01, z + s * 0.98 + 0.01);
+  }
+  // cockpit: a moulded seat, a small wheel on its column, a wind deflector, mirrors on stalks
+  const leather = partTint(seat, 0x2a2a2c);
+  c.box(leather, X(-0.44), 0.2, z - 0.21, X(0.05), 0.235, z + 0.21, 0.03, c.F.leather);
+  if (seat.hp > 0) c.ext(leather, [[X(-0.48), 0.2], [X(-0.36), 0.2], [X(-0.45), 0.7], [X(-0.5), 0.7]], z - 0.2, z + 0.2, c.F.leather);
+  const wx = X(0.28), wy = 0.52;
+  if (c.find((p) => has(p, 'CONTROLS'))) steeringWheel(c.g(0x1e1e22), wx, c.Y(wy), z, 0.12, c.F.dark);
+  if (!c.wrecked) c.ext(0x2a3238, [[X(0.6), 0.62], [X(0.66), 0.62], [X(0.58), 0.7], [X(0.56), 0.7]], z - 0.2, z + 0.2, c.F.dark);
+  if (!c.far) for (const s of [-1, 1]) {
+    c.tube(carbon, [X(0.45), 0.6, z + s * 0.3], [X(0.48), 0.7, z + s * 0.42], 0.01, 4, c.F.dark);
+    c.box(paint, X(0.45), 0.68, z + s * 0.42 - 0.06, X(0.5), 0.75, z + s * 0.42 + 0.06, 0.015);
+  }
+  if (!v.driverSeat()) return { eyeH: 0.95 };
+  // lying back in the tub, legs out under the cowl, eyes just over its edge
+  const hipX = X(-0.2), hip = c.Y(0.34);
+  return {
+    eyeH: 0.95, seat: { x: hipX, z },
+    ride: {
+      kind: 'seat', hip: [hipX, hip, z], lean: -0.3,
+      grips: rimGrips(wx, c.Y(wy), z, 0.12, 0.45),
+      feet: [[X(0.55), c.Y(0.3), z + 0.1], [X(0.55), c.Y(0.3), z - 0.1]],
+    },
+  };
+}
+
 function quad(c: Ctx): Pose {
   const v = c.v;
   const saddle = c.need((p) => has(p, 'SEAT'), 'quad saddle');
@@ -1414,6 +1556,7 @@ export function buildLight(v: Vehicle, L0: Layout, base: number, info: LightInfo
     case 'lighttower': lightTower(c, x, z); pose = still; break;
     case 'unicycle': pose = unicycle(c, x, z); break;
     case 'skateboard': pose = skateboard(c, x, z); break;
+    case 'racer': pose = racer(c); break;
     case 'quad': pose = quad(c); break;
     case 'golfcart': pose = golfCart(c); break;
     case 'wagon': pose = wagon(c); break;
