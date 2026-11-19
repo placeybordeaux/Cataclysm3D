@@ -54,6 +54,9 @@ export function templateFromId(v: Vehicle): TemplateId | null {
   // flying motorcycle): road templates have nowhere to put them.
   if (v.parts.some(flies)) return frameFamily(v);
   if (/sea_scooter/.test(s)) return frameFamily(v);
+  // An open-wheel single-seater has no body shell to squeeze into the sports template (and is
+  // narrower than it promises): a frame, drawn by vehicleLight.ts.
+  if (/formula/.test(s)) return frameFamily(v);
   if (/scooter/.test(s)) return 'scooter';
   if (/motorcycle|superbike|motorbike/.test(s)) return 'motorcycle';
   if (/dukw/.test(s)) return 'heavy_truck';

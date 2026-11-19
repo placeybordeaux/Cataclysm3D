@@ -39,11 +39,11 @@ part sits in a typed socket of it.
 | rung | templates (BN vehicles on them, of 257) |
 | --- | --- |
 | bike | `bicycle` 7, `scooter` 4, `motorcycle` 8 (sidecars fit) |
-| car | `hatch` 3, `sedan` 12, `sports` 9 (the formula 1 car: its spoilers carry BN's WING flag, which isn't a wing) |
+| car | `hatch` 3, `sedan` 12, `sports` 8 |
 | utility | `suv` 15, `pickup` 3, `minivan` 3, `van` 1 |
 | heavy | `box_truck` 15 (cube vans, ambulances, food trucks, RVs), `bus` 4, `semi_cab` 1, `heavy_truck` 8 (fire engines, flatbeds, army trucks), `trailer` 18 (the box trailer and BN's 17 tankers) |
 | home | `rig`: the top rung (a long deck with a walkable box), defined now; nothing spawns it (built in phase 3) |
-| frame | `frame` 38 (golf carts, tractors, draisines, forklifts, wagons, the dog sled...), `frame_small` 27 (carts, chairs), `frame_tracked` 18 (tanks, APCs: tread parts under the cell or heavy armour; BN also flags the animal yoke TRACKED, which doesn't count), `frame_boat` 26, `frame_air` 37 |
+| frame | `frame` 39 (golf carts, the formula 1 car, tractors, draisines, forklifts, wagons, the dog sled...), `frame_small` 27 (carts, chairs), `frame_tracked` 18 (tanks, APCs: tread parts under the cell or heavy armour; BN also flags the animal yoke TRACKED, which doesn't count), `frame_boat` 26, `frame_air` 37 |
 
 A template has a family (`body`: an authored shell; `bike`; `frame`: an honest home-made
 grid that collides with its cells), the style the renderer draws it with, a grid envelope it
@@ -633,7 +633,7 @@ rusted course with a hole torn in it; a wreck is scorched. BN's 17 tanker traile
 only prototypes that qualify today; there are no cab tankers in the data.
 
 **Template fixes.** `mapping.ts` no longer treats a spoiler as a wing (the formula 1 car was
-an "airframe"; it is a `sports` body now) or the animal yoke as a track (the dog sled and
+an "airframe"; it is a plain frame now, drawn by vehicleLight.ts) or the animal yoke as a track (the dog sled and
 wagons were "armoured frames").
 
 ### The vehicle hangar (`/?hangar`)
@@ -1178,7 +1178,7 @@ ridden bicycle's crank).
 - The LOD keeps the same skin (it's per vehicle, cheap).
 - Semi tractors and trailers are separate BN vehicles and aren't coupled: BN has no hitch, only
   the tow cable ("Towing" above), which works on them.
-- Aircraft don't animate (rotors and propellers stand still), and crashed helicopters that lost their rotor read as scorched hulls. Rail passengers placed by `chassisSeats` sit at the frame seat height (0.62 m), below the drawn carriage floor (about 0.8 m). The formula 1 car wears the closed `sports` body, not an open-wheel one.
+- Aircraft don't animate (rotors and propellers stand still), and crashed helicopters that lost their rotor read as scorched hulls. Rail passengers placed by `chassisSeats` sit at the frame seat height (0.62 m), below the drawn carriage floor (about 0.8 m).
 - Bonnets never open (BN has no bonnet part); tailgates and shutters open as a hole.
 - The mirror shows a flat tint,
   not a reflection.
