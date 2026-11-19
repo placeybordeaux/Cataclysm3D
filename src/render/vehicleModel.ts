@@ -727,7 +727,7 @@ export function buildVehicleModel(v: Vehicle, base: number, opts: { reuseSkinKey
   }
   parts.sky = 1;
   // a tanker's vessel over its block of fluid tanks (vehicleTanker.ts): inside the body rectangle
-  const tanker = tankerLoad(v, L);
+  const tanker = legacyLook.has(v) ? null : tankerLoad(v, L);
   if (tanker) buildTanker(parts, v, L, base, tanker, far);
   // bumpers
   const bumperTint = p.bumper === 'chrome' ? 0xb8bcc2 : p.bumper === 'black' ? 0x2e2f33 : paintC;

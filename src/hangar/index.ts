@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { DebugApi } from '../debug';
-import { chassisOf, type TemplateId } from '../game/chassis';
+import { chassisOf, layoutOf, type TemplateId } from '../game/chassis';
 import type { Game } from '../game/game';
 import { spawnVehicle, type Vehicle } from '../game/vehicle';
 import { LEVEL_HEIGHT } from '../world/coords';
@@ -13,6 +13,7 @@ import { legacyLook } from '../render/vehicleModel';
 import { railCar } from '../render/vehicleRail';
 import { isCompactor } from '../render/vehicleRoller';
 import { armourHull } from '../render/vehicleTank';
+import { tankerLoad } from '../render/vehicleTanker';
 import { workMachine } from '../render/vehicleWork';
 import { h } from '../ui2/dom';
 import './hangar.css';
@@ -42,9 +43,6 @@ const GROUPS = ['Aircraft', 'Boats', 'Rail', 'Light rigs', 'Tankers', 'Reclassif
  * the "before" copy can be mapped the old way.
  */
 const OLD_TEMPLATE: Record<string, TemplateId> = { formula1_car: 'frame_air' };
-/** Placeholder until the tanker model lands: BN's tankers by name. */
-const tankerLoad = (v: Vehicle): boolean => /tanker/.test(v.protoId);
-
 /** The pad: tiles around its centre, big enough for two 41 x 41 airliners side by side. */
 const PAD = { cx: 24 * 12 + 12, cy: 24 * 12 + 12, rx: 34, ry: 62 };
 
@@ -76,10 +74,10 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   const make = (id: string, x = 0.5, y = 0.5, status = 0) => spawnVehicle(vs.vdata, game.data, id, { x, y, z: 0, facing: 0, fuel: 50, status, rng: new Rng(7), items: false });
   const groupOf = (v: Vehicle): string => {
     if (v.protoId in OLD_TEMPLATE) return 'Reclassified';
-    if (tankerLoad(v)) return 'Tankers';
     const t = chassisOf(v).template;
+    if (!t.startsWith('frame')) return tankerLoad(v, layoutOf(v)) ? 'Tankers' : 'Unchanged';
     // the same order as buildVehicleModel: armour, rollers and work machines had models already
-    if (!t.startsWith('frame') || armourHull(v) || isCompactor(v) || workMachine(v)) return 'Unchanged';
+    if (armourHull(v) || isCompactor(v) || workMachine(v)) return 'Unchanged';
     if (aircraft(v)) return 'Aircraft';
     if (boatHull(v)) return 'Boats';
     if (railCar(v)) return 'Rail';
@@ -146,7 +144,7 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
     const span = Math.max(r.len, st.view === 'both' ? r.wid * 2 + 2 : r.wid);
     Object.assign(orbit, {
       x: PAD.cx + 0.5, y: st.view === 'before' ? c.before[1] : st.view === 'after' ? c.after[1] : PAD.cy + 0.5,
-      h: Math.min(4, 0.7 + span * 0.06), dist: Math.max(3, span * 0.85 + 2),
+      h: Math.min(4, 0.6 + span * 0.06), dist: Math.max(2.4, span * 0.8 + 1.4),
     });
   };
   const stage = async (r: Row, keepCamera = false) => {
