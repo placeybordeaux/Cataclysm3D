@@ -141,10 +141,10 @@ export async function runHangar({ game, renderer, api }: HangarDeps): Promise<vo
   };
   const reframe = (r: Row) => {
     const c = centres(r);
-    const span = Math.max(r.len, st.view === 'both' ? r.wid * 2 + 2 : r.wid);
+    const span = Math.max(r.len, st.view === 'both' ? Math.abs(c.after[1] - c.before[1]) + r.wid : r.wid);
     Object.assign(orbit, {
       x: PAD.cx + 0.5, y: st.view === 'before' ? c.before[1] : st.view === 'after' ? c.after[1] : PAD.cy + 0.5,
-      h: Math.min(4, 0.6 + span * 0.06), dist: Math.max(2.4, span * 0.8 + 1.4),
+      h: Math.min(4, 0.5 + span * 0.07), dist: Math.max(2, span * 0.8 + 0.8),
     });
   };
   const stage = async (r: Row, keepCamera = false) => {
