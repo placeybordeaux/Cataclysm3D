@@ -125,6 +125,12 @@ export class CameraRig {
   /** Point the lights/shadows should centre on (player feet in top mode, eye otherwise). */
   readonly focus = new THREE.Vector3();
   /**
+   * Debug pages (the vehicle hangar, src/hangar): an orbit camera that replaces every mode while
+   * set. Looks at world (x, y) at height h from `dist` m away; yaw as the player's, pitch < 0
+   * looks down.
+   */
+  orbit: { x: number; y: number; h: number; yaw: number; pitch: number; dist: number } | null = null;
+  /**
    * Third-person / top-down: where a hand-held flashlight starts and points. The light used to
    * ride the camera, which in the top view sits tens of metres up, so the beam never reached
    * the ground (user report). null in first person, where the camera is the eye.
@@ -173,6 +179,20 @@ export class CameraRig {
     const cam = this.camera;
     cam.aspect = aspect;
     this.time += dt;
+    if (this.orbit) {
+      // debug pages only: the camera circles a point, wherever the survivor stands
+      const o = this.orbit;
+      const cp = Math.cos(o.pitch);
+      cam.fov = this.fovFirst;
+      cam.position.set(o.x - Math.sin(o.yaw) * cp * o.dist, o.h - Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * cp * o.dist);
+      cam.rotation.set(o.pitch, -o.yaw, 0, 'YXZ');
+      this.subPixel.set(0, 0);
+      this.beam = null;
+      this.focus.set(o.x, o.h, o.y);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      return;
+    }
     if (this.drive) {
       this.updateDriving(dt, p, map, lowResHeight);
       cam.updateProjectionMatrix();

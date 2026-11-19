@@ -308,6 +308,13 @@ function loopNormals(loop: { x: number; y: number }[]): { nx: number; ny: number
 
 // --- build -----------------------------------------------------------------------------
 
+/**
+ * Debug (the vehicle hangar, src/hangar): vehicles in this set are drawn as they were before
+ * aircraft, boats, rail vehicles, light rigs and tankers had models of their own (the frame
+ * fallback, a bare trailer deck), so the page can stand old and new side by side.
+ */
+export const legacyLook = new WeakSet<Vehicle>();
+
 /** Build the model for a vehicle (odd grids get the tidy frame build, vehicleFrame.ts; armoured hulls vehicleTank.ts, drum rollers vehicleRoller.ts, construction / farm machines vehicleWork.ts). */
 /**
  * `far`: the distance LOD — no cabin interior, mirrors or exhaust, coarser wheels (a car 50 m
@@ -324,6 +331,7 @@ export function buildVehicleModel(v: Vehicle, base: number, opts: { reuseSkinKey
     if (isCompactor(v)) return buildRoller(v, L, base, !!opts.far);
     const work = workMachine(v);
     if (work) return buildWork(v, L, base, work, !!opts.far);
+    if (legacyLook.has(v)) return buildFrame(v, L, base);
     // aircraft, watercraft, rail vehicles and light rigs (carts, quads, wagons): each module
     // decides from the parts whether the grid is one of its own
     const air = aircraft(v);

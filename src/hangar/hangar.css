@@ -1,0 +1,33 @@
+/* The vehicle hangar (/?hangar, src/hangar/index.ts): the game's own HUD is hidden, the 3D
+   view fills the window and the page's panels float over it. */
+body.hangar > *:not(#view):not(#hangar) { display: none !important; }
+body.hangar #view { position: fixed; inset: 0; cursor: grab; }
+body.hangar #view:active { cursor: grabbing; }
+
+.hg-root { position: fixed; inset: 0; pointer-events: none; font: 13px/1.35 system-ui, sans-serif; color: #e8e6df; z-index: 50; }
+.hg-root > * { pointer-events: auto; }
+.hg-bare .hg-side, .hg-bare .hg-top { display: none; }
+
+.hg-side { position: absolute; left: 0; top: 0; bottom: 0; width: 270px; display: flex; flex-direction: column; background: rgba(18, 19, 22, 0.9); border-right: 1px solid #33353b; }
+.hg-head { padding: 10px 12px 6px; font-weight: 600; font-size: 15px; }
+.hg-search { margin: 0 10px 8px; padding: 5px 8px; background: #101114; color: inherit; border: 1px solid #3a3d44; border-radius: 4px; font: inherit; }
+.hg-list { flex: 1; overflow-y: auto; }
+.hg-group { padding: 8px 12px 3px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9c8f; position: sticky; top: 0; background: rgba(18, 19, 22, 0.97); }
+.hg-row { scroll-margin: 30px 0; display: flex; flex-direction: column; width: 100%; padding: 4px 12px; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.hg-row:hover { background: #24262c; }
+.hg-row.on { background: #2f4a6b; }
+.hg-id { font-size: 11px; color: #9a9c8f; font-family: ui-monospace, monospace; }
+.hg-hint { padding: 8px 12px; font-size: 11px; color: #9a9c8f; border-top: 1px solid #33353b; }
+
+.hg-top { position: absolute; left: 270px; right: 0; top: 0; padding: 8px 12px; background: linear-gradient(rgba(18, 19, 22, 0.85), rgba(18, 19, 22, 0)); pointer-events: none; }
+.hg-top > * { pointer-events: auto; }
+.hg-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; text-shadow: 0 1px 2px #000; }
+.hg-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hg-btn { padding: 4px 10px; background: #24262c; color: inherit; border: 1px solid #44474f; border-radius: 4px; font: inherit; cursor: pointer; }
+.hg-btn:hover { background: #30333a; }
+.hg-btn.on { background: #2f4a6b; border-color: #5b86b8; }
+.hg-sep { width: 10px; }
+.hg-status { margin-top: 6px; color: #f0a070; min-height: 1em; }
+
+.hg-tag { position: absolute; transform: translateX(-50%); padding: 2px 9px; border-radius: 3px; background: rgba(60, 30, 26, 0.88); border: 1px solid #a4574b; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; pointer-events: none; }
+.hg-tag-after { background: rgba(24, 52, 34, 0.88); border-color: #4f9a68; }

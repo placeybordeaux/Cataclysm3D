@@ -69,10 +69,13 @@ async function main(): Promise<void> {
   // renderer. It never loads or writes saves (not even the dev hot-reload snapshot, which a
   // tab opened from the game would otherwise inherit) and defaults to the seed its scenes use.
   const gallery = params.has('gallery');
+  // ?hangar: the vehicle hangar (src/hangar), old and new vehicle models side by side on the
+  // flat test world; like the gallery it owns the page and never touches saves.
+  const hangar = params.has('hangar');
   // A save chosen on the previous page (title screen Load) decides the world to build.
-  const pending = gallery ? null : await takePendingLoad();
-  const seed = pending?.file ? pending.file.world.seed : Number(params.get('seed') ?? (gallery ? 1 : Math.floor(Math.random() * 2 ** 31)));
-  const genKind = pending?.file ? pending.file.world.gen : params.get('gen') ?? 'world';
+  const pending = gallery || hangar ? null : await takePendingLoad();
+  const seed = pending?.file ? pending.file.world.seed : Number(params.get('seed') ?? (gallery || hangar ? 1 : Math.floor(Math.random() * 2 ** 31)));
+  const genKind = pending?.file ? pending.file.world.gen : params.get('gen') ?? (hangar ? 'test' : 'world');
   // A loaded world keeps generating the way it did when it was made (saves without the field predate it).
   const genVersion = pending?.file ? pending.file.world.genVersion ?? 1 : WORLDGEN_VERSION;
   if (genKind !== 'world' && genKind !== 'test') throw new Error(`unknown gen=${genKind} (expected world or test)`);
@@ -197,6 +200,12 @@ async function main(): Promise<void> {
   if (pending) {
     requestAnimationFrame(loop);
     startPrefetch();
+  }
+  if (hangar) {
+    const { runHangar } = await import('./hangar');
+    await runHangar({ game, renderer, api });
+    api.ready = true;
+    return;
   }
   if (gallery) {
     // No title, no mouse capture, no save session, no live bridge (tools/live.ts must keep
