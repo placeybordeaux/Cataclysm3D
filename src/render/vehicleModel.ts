@@ -11,6 +11,7 @@ import { buildBike } from './vehicleBikes';
 import { aircraft, buildAir } from './vehicleAir';
 import { boatHull, buildBoat } from './vehicleBoat';
 import { buildRail, railCar } from './vehicleRail';
+import { buildTanker, tankerLoad } from './vehicleTanker';
 import { buildLight, lightRig } from './vehicleLight';
 import { buildFrame } from './vehicleFrame';
 import { armourHull, buildTank } from './vehicleTank';
@@ -717,6 +718,9 @@ export function buildVehicleModel(v: Vehicle, base: number, opts: { reuseSkinKey
     parts.get(0x2a2a2c).box(L.xTail + 0.45, base + Math.max(p.sill * 0.35, p.sill - 0.25), L.yc - wz, L.xNose - 0.45, base + p.sill + 0.03, L.yc + wz, 63, F.dark, F.dark, base);
   }
   parts.sky = 1;
+  // a tanker's vessel over its block of fluid tanks (vehicleTanker.ts): inside the body rectangle
+  const tanker = tankerLoad(v, L);
+  if (tanker) buildTanker(parts, v, L, base, tanker, far);
   // bumpers
   const bumperTint = p.bumper === 'chrome' ? 0xb8bcc2 : p.bumper === 'black' ? 0x2e2f33 : paintC;
   const bumperSw: PartSwatch = p.bumper === 'chrome' ? 'chrome' : p.bumper === 'black' ? 'dark' : 'metal';
