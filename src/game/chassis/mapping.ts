@@ -52,7 +52,7 @@ export function templateFromId(v: Vehicle): TemplateId | null {
   const s = v.protoId.toLowerCase();
   // Whatever it's called, a grid with wings, rotors or balloons is an aircraft build (BN's
   // flying motorcycle): road templates have nowhere to put them.
-  if (v.parts.some((p) => has(p, 'WING') || has(p, 'ROTOR') || has(p, 'BALLOON') || has(p, 'PROPELLER'))) return frameFamily(v);
+  if (v.parts.some(flies)) return frameFamily(v);
   if (/sea_scooter/.test(s)) return frameFamily(v);
   if (/scooter/.test(s)) return 'scooter';
   if (/motorcycle|superbike|motorbike/.test(s)) return 'motorcycle';
@@ -74,12 +74,24 @@ export function templateFromId(v: Vehicle): TemplateId | null {
   return null;
 }
 
+/**
+ * A part that makes the grid an aircraft: rotors, balloons, propellers / thrusters and wings.
+ * BN flags a racing car's spoilers WING too (the same downforce maths), and a spoiler on a
+ * car is not a wing: the formula 1 car was an "airframe".
+ */
+function flies(p: VehiclePart): boolean {
+  return has(p, 'ROTOR') || has(p, 'BALLOON') || has(p, 'PROPELLER') || (has(p, 'WING') && !/^spoiler/.test(p.def.id));
+}
+
 /** Which frame template an odd grid gets: by what it's built from, not its name. */
 export function frameFamily(v: Vehicle): TemplateId {
   const any = (f: string) => v.parts.some((p) => has(p, f));
   if (any('FLOATS')) return 'frame_boat';
-  if (any('WING') || any('ROTOR') || any('BALLOON') || any('PROPELLER')) return 'frame_air';
-  if (any('TRACKED') || v.parts.filter((p) => p.def.location === 'armor').length >= 12) return 'frame_tracked';
+  if (v.parts.some(flies)) return 'frame_air';
+  // running gear only: BN also flags the animal yoke TRACKED (sled and wagon teams), which
+  // made the dogsled and the wagons "armoured frames"
+  const tracks = v.parts.some((p) => has(p, 'TRACKED') && p.def.location === 'under');
+  if (tracks || v.parts.filter((p) => p.def.location === 'armor').length >= 12) return 'frame_tracked';
   if (!v.parts.length) return 'frame';
   const [x0, y0, x1, y1] = v.bounds();
   if (x1 - x0 + 1 <= 2 && y1 - y0 + 1 <= 2) return 'frame_small';
