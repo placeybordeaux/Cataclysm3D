@@ -557,6 +557,7 @@ export class Renderer {
     applyForm(); // formLight.ts: bands and billboard curvature (lights.update reads the rest)
     this.lights.beam = this.rig.drive ? null : this.rig.beam;
     this.lights.shadowMapType = this.three.shadowMap.type; // the flashlight's idle map must match it
+    this.lights.fastCasters = this.vehicleMovingNear(this.rig.focus);
     this.lights.update(dt, this.skyState, this.rig.focus, cam);
     shared.uRimColor.value.copy(this.skyState.hemiSky).multiplyScalar(this.skyState.hemiIntensity * 0.35);
     shared.uBounce.value.copy(this.skyState.hemiGround).lerp(this.skyState.hemiSky, 0.4).multiplyScalar(this.skyState.hemiIntensity * 0.9 * look.f.bounce * (1 - this.skyState.night));
@@ -626,6 +627,17 @@ export class Renderer {
     pl.exposure = this.snapExposure ? target : pl.exposure + (target - pl.exposure) * Math.min(1, dt * 1.5);
     pl.nightVision = Math.min(1, this.nightVision * this.skyState.night);
     this.snapExposure = false;
+  }
+
+  /**
+   * Whether a vehicle is moving inside the near sun-shadow map around `focus` (+-20 m, plus a
+   * car length): its shadow then needs that map redrawn every frame (shadows.ts).
+   */
+  private vehicleMovingNear(focus: THREE.Vector3): boolean {
+    const vs = this.game.vehicles;
+    if (!vs) return false;
+    for (const v of vs.list) if (Math.abs(v.velocity) > 0.2 && Math.abs(v.x - focus.x) < 28 && Math.abs(v.y - focus.z) < 28) return true;
+    return false;
   }
 
   /** Trauma-style shake: smooth pseudo-noise rotation offsets scaled by trauma squared. */

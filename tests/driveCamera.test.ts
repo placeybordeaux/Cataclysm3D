@@ -5,7 +5,7 @@ import {
 } from '../src/render/driveCamera';
 
 const view = (over: Partial<DriveView> = {}): DriveView => ({
-  x: 10, y: 10, base: 0, heading: 0, eyeX: 10, eyeY: 9, eyeH: 1.2, length: 6, width: 4, speed: 0, rough: 0, ...over,
+  x: 10, y: 10, base: 0, heading: 0, yawLag: 0, eyeX: 10, eyeY: 9, eyeH: 1.2, length: 6, width: 4, speed: 0, rough: 0, ...over,
 });
 
 describe('drive camera math', () => {

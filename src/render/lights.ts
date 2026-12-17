@@ -227,6 +227,8 @@ export class LightManager {
   }
   /** set by lights.update: a sun-shadow map must be redrawn this frame */
   shadowDue = false;
+  /** Set by the renderer each frame: a vehicle is moving near the focus (shadows.ts nearEveryFrame). */
+  fastCasters = false;
   /** the renderer's shadow-map type (renderer.ts keeps it current): the flashlight's map must match it */
   shadowMapType: THREE.ShadowMapType = THREE.BasicShadowMap;
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
@@ -356,7 +358,7 @@ export class LightManager {
     // Shadow cameras follow the focus, snapped to whole shadow texels (shadows.ts: legacy
     // snaps along axes that turn with the sun every frame; the other modes hold the sun still
     // between steps so the snap actually holds).
-    this.shadowDue = this.shadows.update(dt, dir, focus, sky.sunColor, sky.sunIntensity * fs.key, this.flashlightOn);
+    this.shadowDue = this.shadows.update(dt, dir, focus, sky.sunColor, sky.sunIntensity * fs.key, this.flashlightOn, this.fastCasters);
     const snapped = tmpS.copy(this.sun.target.position);
     // the fill turns with the held sun step too, or its bands would still crawl every frame
     dir = this.shadows.heldDir(dir);

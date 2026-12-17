@@ -368,7 +368,7 @@ export class ShadowRig {
    * Place the lights for this frame. `dir` = unit vector toward the sun/moon (live), `focus` =
    * the camera focus. Returns true when any map must be re-rendered this frame.
    */
-  update(dt: number, dir: THREE.Vector3, focus: THREE.Vector3, color: THREE.Color, intensity: number, everyFrame = false): boolean {
+  update(dt: number, dir: THREE.Vector3, focus: THREE.Vector3, color: THREE.Color, intensity: number, everyFrame = false, nearEveryFrame = false): boolean {
     if (this.freeze) {
       this.pendingDt += dt;
       return false;
@@ -382,7 +382,7 @@ export class ShadowRig {
     // legacy redrew the sun map every frame while the flashlight (whose shadow moves with the
     // camera) was on: the renderer-wide update flag covered both
     if (this.legacy && everyFrame) this.forced = true;
-    return this.legacy ? this.updateLegacy(dt, dir, focus) : this.updateStepped(dt, dir, focus);
+    return this.legacy ? this.updateLegacy(dt, dir, focus) : this.updateStepped(dt, dir, focus, nearEveryFrame);
   }
 
   private updateLegacy(dt: number, dir: THREE.Vector3, focus: THREE.Vector3): boolean {
@@ -413,7 +413,12 @@ export class ShadowRig {
     return false;
   }
 
-  private updateStepped(dt: number, dir: THREE.Vector3, focus: THREE.Vector3): boolean {
+  /**
+   * `nearEveryFrame`: a fast caster is in the near map (the car you drive): redraw it every
+   * frame. At its 20 Hz (less when the far map takes the frame) a car's shadow, and its
+   * driver's, trailed it by up to a metre at speed and snapped forward with each redraw.
+   */
+  private updateStepped(dt: number, dir: THREE.Vector3, focus: THREE.Vector3, nearEveryFrame: boolean): boolean {
     const m = this.mode;
     const st = this.stepper;
     const C = m.cascades.length;
@@ -444,8 +449,10 @@ export class ShadowRig {
         // uses the matrix it was drawn with, so a stale map is only offset by a few cm of
         // coverage, never misplaced.
         const due = this.timers[i] >= 1 / spec.hz && scheduled === 0;
-        if (this.forced || fresh || (shown && due)) {
-          if (!this.forced && !fresh) scheduled++;
+        const chasing = nearEveryFrame && c === 0 && shown;
+        if (this.forced || fresh || chasing || (shown && due)) {
+          // a chasing near map doesn't take the frame's slot: the far map still gets its turn
+          if (!this.forced && !fresh && !chasing) scheduled++;
           this.timers[i] = 0;
           l.shadow.needsUpdate = true;
           this.renders[i]++;

@@ -98,6 +98,10 @@ export class Game {
   /** Current weather (src/game/weather.ts); null until installWeather runs. Read by HUD/sound/vision. */
   weather: WeatherState | null = null;
   private acc = 0;
+  /** How far real time is into the next sim tick (0..1): the renderer's blend between tick poses. */
+  get tickAlpha(): number {
+    return Math.min(1, this.acc / TICK);
+  }
   /**
    * Fast-forward (src/game/timewarp.ts): simulation ticks per TICK of real time. It runs more
    * ticks of the same size, never a bigger dt, so every per-tick check (activity interrupts,

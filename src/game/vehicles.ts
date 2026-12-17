@@ -885,6 +885,7 @@ export class VehicleSystem implements GameSystem, MapOverlay {
 
   update(game: Game, realDt: number, gameDt = realDt): void {
     this.simTime += realDt;
+    for (const v of this.list) v.markTick();
     this.moved.clear();
     this.frameDt = realDt;
     if ((this.rescanAcc += realDt) > 2) {

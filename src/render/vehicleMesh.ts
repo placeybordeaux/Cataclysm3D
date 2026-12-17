@@ -32,6 +32,7 @@ import { createHeadlight, HEADLIGHT_SPOTS, pickHeadlightSpots, prepareHeadlightS
 import type { TurretBuild } from './vehicleTank';
 import { hullYaw, turretAim, turretHooks } from '../game/turret';
 
+const tmpPose = { x: 0, y: 0, facing: 0 };
 /** Standing eye above the floor at a deck station (the on-foot camera's EYE). */
 const STAND_EYE = 1.6;
 /**
@@ -867,7 +868,43 @@ export class VehicleRenderer {
     return next;
   }
 
+  /**
+   * Place every vehicle (and the driver's body, the cameras' view of the car, the headlight)
+   * at its blended pose between sim ticks (Vehicle.renderPose): the sim moves cars at 30 Hz, and
+   * drawn raw a car at speed jumps half a metre every other frame while the chase camera
+   * eases its turn per frame, so the car and its driver judder against the view. The live pose
+   * is swapped out only while this runs; everything here, including mountToWorld, then sees the
+   * drawn one. Sharp edge: nothing in here may move a vehicle (it would be undone).
+   */
   update(dt = 0): void {
+    const alpha = this.game.tickAlpha;
+    const live = this.livePoses;
+    live.clear();
+    for (const v of this.system.list) {
+      live.set(v, { x: v.x, y: v.y, facing: v.facing });
+      Object.assign(v, v.renderPose(alpha, tmpPose));
+    }
+    try {
+      this.updateDrawn(dt);
+    } finally {
+      for (const [v, pose] of live) Object.assign(v, pose);
+    }
+  }
+  /**
+   * Where the point (px, py), carried by `v` from its live pose to the drawn one, ends up, as a
+   * shift from (px, py), plus the turn: the aboard camera's offset (CameraRig.aboardShift).
+   */
+  private aboardShift(v: Vehicle, px: number, py: number): { dx: number; dy: number; dyaw: number } | null {
+    const live = this.livePoses.get(v);
+    if (!live) return null;
+    const [mx, my] = v.worldToMount(px, py, live.facing, live.x, live.y);
+    const [wx, wy] = v.mountToWorld(mx, my);
+    return { dx: wx - px, dy: wy - py, dyaw: wrapAngle(((v.facing - live.facing) * Math.PI) / 180) };
+  }
+  /** The sim's own poses while update() draws the blended ones. */
+  private readonly livePoses = new Map<Vehicle, { x: number; y: number; facing: number }>();
+
+  private updateDrawn(dt: number): void {
     const p = this.game.player;
     const rig = this.renderer.rig;
     const driving = this.system.driving;
@@ -982,10 +1019,13 @@ export class VehicleRenderer {
     rig.stationEye = station ? this.stationEye(station) : null;
     const dw = !driving && !station ? deckWalk.v : null;
     const dwe = dw ? this.entries.get(dw) : undefined;
+    let aboard: Vehicle | null = station?.v ?? null;
     if (dw && dwe && dwe.deckY !== null && this.system.at(Math.floor(p.x), Math.floor(p.y), p.z)?.v === dw) {
+      aboard = dw;
       rig.stationEye = dw.z * LEVEL_HEIGHT - dwe.sink + Math.min(dwe.deckY + STAND_EYE, (dwe.roofY ?? Infinity) - 0.15);
     }
     rig.stationWide = station?.cabin === 'crew';
+    rig.aboardShift = aboard ? this.aboardShift(aboard, p.x, p.y) : null;
     const own = station?.v ?? null;
     rig.stationOwn = own ? (tx, ty) => this.system.at(tx, ty, own.z)?.v === own : null;
     rig.eyeCap = driving || station ? null : this.doorwayEyeCap();
@@ -1278,6 +1318,8 @@ export class VehicleRenderer {
     const out = this.view ?? ({} as DriveView);
     Object.assign(out, {
       x: cx, y: cy, base, heading: headingFromFacing(v.facing),
+      // the player's yaw turns with the sim's facing; the view is drawn at the blended one
+      yawLag: wrapAngle(((v.facing - (this.livePoses.get(v)?.facing ?? v.facing)) * Math.PI) / 180),
       eyeX: ex, eyeY: ey, eyeH: base + (e?.eyeH ?? this.eyeHeight(v, length)),
       length, width, speed: v.velocity, rough,
     });

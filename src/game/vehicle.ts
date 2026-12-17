@@ -180,6 +180,15 @@ export class Vehicle {
   template: TemplateId | null = null;
   /** The parts' sockets on `template` (derived from the grid, not saved; chassisOf keeps it current). */
   chassis: VehicleChassis | null = null;
+  /**
+   * Pose at the start of the current sim tick (VehicleSystem.update), not saved. The sim runs
+   * at 30 Hz and the screen at 60+, so the renderer draws a blend of this and the live pose
+   * (renderPose) instead of a car that jumps half a metre every other frame at speed.
+   * NaN = never ticked (just spawned): drawn at the live pose.
+   */
+  prevX = NaN;
+  prevY = NaN;
+  prevFacing = NaN;
 
   constructor(readonly vdata: VehicleDataFile, readonly protoId: string) {
     const proto = vdata.vehicles[protoId];
@@ -233,6 +242,30 @@ export class Vehicle {
       a = Math.min(a, p.mx); b = Math.min(b, p.my); c = Math.max(c, p.mx); d = Math.max(d, p.my);
     }
     return [a, b, c, d];
+  }
+
+  /** Remember the pose the coming sim tick starts from (renderPose blends from it). */
+  markTick(): void {
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.prevFacing = this.facing;
+  }
+
+  /**
+   * The pose to draw `alpha` (0..1) of the way through the current tick: the previous tick's
+   * pose blended toward the live one. Jumps that no driving produces in one tick (teleports,
+   * placing a vehicle, a fresh spawn) draw at the live pose instead of sweeping across.
+   */
+  renderPose(alpha: number, out: { x: number; y: number; facing: number }): { x: number; y: number; facing: number } {
+    const dx = this.x - this.prevX, dy = this.y - this.prevY;
+    const df = ((this.facing - this.prevFacing + 540) % 360) - 180;
+    // 4 m / 45 degrees in 1/30 s = 120 m/s or 1350 deg/s: well past anything driven or spun
+    if (!(dx * dx + dy * dy < 16 && Math.abs(df) < 45)) return Object.assign(out, { x: this.x, y: this.y, facing: this.facing });
+    const k = 1 - Math.max(0, Math.min(1, alpha));
+    out.x = this.x - dx * k;
+    out.y = this.y - dy * k;
+    out.facing = (((this.facing - df * k) % 360) + 360) % 360;
+    return out;
   }
 
   /** World position of a (continuous) mount coordinate. */

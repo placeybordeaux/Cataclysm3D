@@ -96,6 +96,14 @@ export class CameraRig {
    * the drawn floor, head out of a hatch), set every frame by VehicleRenderer; null on foot.
    */
   stationEye: number | null = null;
+  /**
+   * Aboard a vehicle but not driving (a station, or walking its deck): how far the drawn hull
+   * is from the sim's (VehicleRenderer sets it every frame; null otherwise). Vehicles are drawn
+   * blended between 30 Hz sim ticks while the player stands at the sim pose, so the eye is
+   * carried by the same shift or the cabin judders past it by up to a tick's travel.
+   * dx/dy in tiles, dyaw in radians (added to the player's yaw, as DriveView.yawLag).
+   */
+  aboardShift: { dx: number; dy: number; dyaw: number } | null = null;
   /** At a crew station (tanks): the third-person camera stands well off the hull (vehicleMesh.ts sets it). */
   stationWide = false;
   /**
@@ -175,7 +183,8 @@ export class CameraRig {
     }
   }
 
-  update(dt: number, p: PlayerAvatar, map: GameMap, aspect: number, lowResHeight: number): void {
+  update(dt: number, player: PlayerAvatar, map: GameMap, aspect: number, lowResHeight: number): void {
+    let p: Pick<PlayerAvatar, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'crouching'> = player;
     const cam = this.camera;
     cam.aspect = aspect;
     this.time += dt;
@@ -194,12 +203,14 @@ export class CameraRig {
       return;
     }
     if (this.drive) {
-      this.updateDriving(dt, p, map, lowResHeight);
+      this.updateDriving(dt, player, map, lowResHeight);
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
       return;
     }
     this.chaseYaw = NaN;
+    const sh = this.aboardShift;
+    if (sh) p = { x: p.x + sh.dx, y: p.y + sh.dy, z: p.z, yaw: p.yaw + sh.dyaw, pitch: p.pitch, crouching: p.crouching };
     this.adsBlend += (this.ads - this.adsBlend) * Math.min(1, dt * 12);
     const back = Math.exp(-dt * 16);
     this.kickPitch *= back;
@@ -289,12 +300,14 @@ export class CameraRig {
     const cam = this.camera, v = this.drive!;
     this.subPixel.set(0, 0);
     this.lastX = NaN;
-    const look = p.yaw - v.heading;
+    // p.yaw turns with the sim's facing every tick; the car is drawn between ticks
+    const pyaw = p.yaw + v.yawLag;
+    const look = pyaw - v.heading;
     const shake = rideShake(this.time, v.speed, v.rough);
     if (this.driveCam === 'cockpit') {
       cam.fov = speedFov(this.fovCockpit, v.speed, this.fovSpeedAdd);
       cam.position.set(v.eyeX, v.eyeH + shake.dh, v.eyeY);
-      let yaw = p.yaw, pitch = p.pitch;
+      let yaw = pyaw, pitch = p.pitch;
       if (this.snapRotation) {
         const q = (2 * Math.tan((cam.fov * Math.PI) / 360)) / lowResHeight;
         yaw = Math.round(yaw / q) * q;
@@ -321,7 +334,7 @@ export class CameraRig {
       cam.rotation.set(pose.pitch + shake.dpitch * 0.5, -pose.yaw, 0, 'YXZ');
       this.focus.set(v.x, v.base + 1, v.y);
     } else {
-      this.placeTop(v.x, v.base + 0.5, v.y, p.yaw, this.topDistance + Math.min(12, v.length), lowResHeight);
+      this.placeTop(v.x, v.base + 0.5, v.y, pyaw, this.topDistance + Math.min(12, v.length), lowResHeight);
       this.focus.set(v.x, v.base + 1, v.y);
     }
   }

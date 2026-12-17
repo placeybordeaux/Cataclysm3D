@@ -15,8 +15,10 @@ export interface DriveView {
   x: number;
   y: number;
   base: number;
-  /** Heading as a yaw (rad): the direction the vehicle points. */
+  /** Heading as a yaw (rad): the direction the vehicle points, as drawn (between sim ticks). */
   heading: number;
+  /** Drawn heading minus the sim's (rad): add to the player's yaw, which turns with the sim. */
+  yawLag: number;
   /** Driver's eye, world x / y and absolute height (m). */
   eyeX: number;
   eyeY: number;
