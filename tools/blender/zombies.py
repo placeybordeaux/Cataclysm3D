@@ -683,7 +683,11 @@ def clear_scene():
 
 def build_model(md, hi=False):
     """Objects for every meshed part of a model (unit frames). Returns {part: object}."""
-    st = dict(STYLES[md['model']])
+    custom = md['model'] in ('rake', 'mantle', 'maw')
+    if custom:
+        sys.path.insert(0, os.path.dirname(__file__))
+        from sculpts import sculpt
+    st = {} if custom else dict(STYLES[md['model']])
     pal_ = md['palette']
     st['blood'] = pal_.get('blood', 0)
     st['bald'] = st.get('bald', False) or pal_.get('bald', False)
@@ -704,12 +708,16 @@ def build_model(md, hi=False):
         # which side a limb is on (gore and wear go on one side only: a pair of matching
         # blood squares reads as a pattern, not as gore)
         st['side'] = 1 if p['name'].endswith('R') else -1 if p['name'].endswith('L') else 0
-        mesh = fn(*p['size'], st)
-        ob = to_object(p['name'], mesh, p['size'], pal_)
+        mesh = sculpt(sys.modules[__name__], md['model'], p['name'], hi) if custom else fn(*p['size'], st)
+        ob = to_object(p['name'], mesh, p['size'], pal_, normalise=not custom)
         if hi:
             # the close-range variant: one Catmull-Clark step rounds every facet off, then
             # flat shading keeps it reading as facets (4x the triangles)
             mod = ob.modifiers.new('sub', 'SUBSURF')
+            if custom:
+                crease = ob.data.attributes.new('crease_edge', 'FLOAT', 'EDGE')
+                for item in crease.data:
+                    item.value = .68
             mod.levels = 1
             mod.render_levels = 1
             bpy.context.view_layer.objects.active = ob

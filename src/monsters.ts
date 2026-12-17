@@ -10,7 +10,7 @@ import { PlayerCombat, type ViewModelHook } from './game/playercombat';
 import { MELEE_AIM, MonsterView, NEAR_CLAMP } from './render/monsterView';
 import { HitFx } from './render/hitFx';
 import { charSettings, charsApi, setCharMode, setViewmodelMode, setZombieLod, setZombieStyle, ZLODS } from './render/chars';
-import { ZSTYLES } from './render/chars/zombie';
+import { ZSTYLES, ZSTYLE_LABELS } from './render/chars/zombie';
 import { FpView } from './render/chars/fpView';
 import { FireView } from './render/chars/fireView';
 import { PlayerModel } from './render/chars/playerModel';
@@ -131,9 +131,9 @@ export function installMonsters(game: Game, renderer: Renderer | null, worldgen:
     registerOption({
       category: 'World',
       name: 'Zombie bodies',
-      value: () => ({ shamble: 'shambling', caricature: 'exaggerated', boxy: 'boxy (v2)', sprite3d: 'sprite 3D' } as const)[charSettings.zstyle],
+      value: () => ZSTYLE_LABELS[charSettings.zstyle],
       change: () => void setZombieStyle(ZSTYLES[(ZSTYLES.indexOf(charSettings.zstyle) + 1) % ZSTYLES.length]).catch((e) => console.error(e)),
-      desc: 'How 3D zombies are built: hunched and reaching with a silhouette per kind of special (after the tileset sprites), the same pushed further, the older upright box bodies, or chunky low-poly models built in Blender to read like the tileset sprites from afar.',
+      desc: 'Mixed varies walkers, specials and other creatures individually. Pick Rake, Drifter or Maw for a single civilian walker style.',
     });
     registerOption({
       category: 'World',

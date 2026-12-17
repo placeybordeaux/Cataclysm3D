@@ -10,6 +10,7 @@ import { furnitureState } from '../render/furniture/index';
 import { surfaceState } from '../render/surfaces';
 import { groundItemState } from '../render/furniture/groundHeld';
 import { cardSettings } from '../render/cards';
+import { ZSTYLES, ZSTYLE_LABELS, type ZStyle } from '../render/chars/zombie';
 import { charSettings, charsApi, setCharMode, setViewmodelMode, setZombieLod, setZombieStyle, type ZLod } from '../render/chars/index';
 import { cutoutMipsOn, setCutoutMips } from '../render/cutoutMips';
 import { AIM_MODELS, aimModel, isAimModel, setAimModel } from '../game/aimmodel';
@@ -155,9 +156,9 @@ export function buildSwitches(renderer: Renderer, api: DebugApi): GallerySwitch[
     },
     {
       id: 'zstyle', label: 'Zombie bodies', group: 'Characters', option: 'Zombie bodies', url: 'zstyle',
-      values: [{ v: 'shamble', label: 'shambling' }, { v: 'caricature', label: 'exaggerated' }, { v: 'boxy', label: 'boxy (v2)' }, { v: 'sprite3d', label: 'sprite 3D (Blender)' }], def: 'shamble',
-      note: '3D creatures only. sprite 3D: low-poly Blender models built to read like the tileset sprites (docs/SPRITE3D.md). Console: cdda.chars({ zstyle }).',
-      get: () => charSettings.zstyle, set: (v) => void setZombieStyle(v as 'shamble' | 'caricature' | 'boxy' | 'sprite3d').catch((e) => console.error(e)), proof: 'zcrowd',
+      values: ZSTYLES.map(v => ({ v, label: ZSTYLE_LABELS[v] })), def: 'mixed',
+      note: 'Mixed varies individuals across creature families. Rake, Drifter and Maw isolate civilian looks. sprite 3D: low-poly Blender models built to read like the tileset sprites (docs/SPRITE3D.md). Console: cdda.chars({ zstyle }).',
+      get: () => charSettings.zstyle, set: (v) => void setZombieStyle(v as ZStyle).catch((e) => console.error(e)), proof: 'zclose',
     },
     {
       id: 'zlod', label: 'Zombie sprite LOD', group: 'Characters', option: 'Zombie sprite LOD', url: 'zlod',

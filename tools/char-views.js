@@ -3,7 +3,7 @@
 // street viewpoint, spawns the subject(s) ahead of the camera and waits for the pose asked for.
 // Returns a short list of what is standing where. Plain JS so it can be pasted into
 // `drive.ts eval` too.
-window.charViews = ['horde_near', 'horde_mid', 'horde_far', 'horde_road', 'horde_dusk', 'dog', 'npc', 'windup', 'critters', 'zoo', 'night', 'third', 'props', 'bugs', 'zombies2', 'crawlers', 'crawl_move', 'crowd', 'fire', 'corpse', 'bench', 'fp_fists', 'fp_punch', 'fp_pistol', 'fp_pistol_fire', 'fp_rifle', 'fp_rifle_ads', 'fp_shotgun', 'fp_reload', 'fp_bat', 'fp_bat_swing', 'fp_guard', 'fp_knife', 'fp_axe', 'fp_spear', 'fp_katana', 'fp_flashlight', 'fp_bow', 'fp_revolver', 'fp_1911', 'fp_double', 'fp_ak', 'fp_hunting', 'fp_crowbar', 'fp_kitchen', 'fp_sledge', 'fp_lever', 'fp_lever_ads', 'fp_lever_fire', 'third_lever', 'npc_lever', 'zombie_lineup_a', 'zombie_lineup_b', 'zombie_lineup_c', 'zombie_lineup_d', 'zombie_lineup_far', 'zombie_lineup_windup', 'zombie_lineup_close', 'zombie_lineup_walk', 'zombie_lineup_dead', 'zombie_lineup_crawl', 'zombie_scene_crowd', 'zombie_scene_dusk', 'zombie_scene_night', 'zombie_scene_face', 'zombie_lod', 'zombie_lod_side'];
+window.charViews = ['horde_near', 'horde_mid', 'horde_far', 'horde_road', 'horde_dusk', 'dog', 'npc', 'windup', 'critters', 'zoo', 'night', 'third', 'props', 'bugs', 'zombies2', 'crawlers', 'crawl_move', 'crowd', 'fire', 'corpse', 'bench', 'fp_fists', 'fp_punch', 'fp_pistol', 'fp_pistol_fire', 'fp_rifle', 'fp_rifle_ads', 'fp_shotgun', 'fp_reload', 'fp_bat', 'fp_bat_swing', 'fp_guard', 'fp_knife', 'fp_axe', 'fp_spear', 'fp_katana', 'fp_flashlight', 'fp_bow', 'fp_revolver', 'fp_1911', 'fp_double', 'fp_ak', 'fp_hunting', 'fp_crowbar', 'fp_kitchen', 'fp_sledge', 'fp_lever', 'fp_lever_ads', 'fp_lever_fire', 'third_lever', 'npc_lever', 'zombie_lineup_animals', 'zombie_lineup_specials', 'zombie_lineup_bugs', 'zombie_lineup_a', 'zombie_lineup_b', 'zombie_lineup_c', 'zombie_lineup_d', 'zombie_lineup_far', 'zombie_lineup_windup', 'zombie_lineup_close', 'zombie_lineup_walk', 'zombie_lineup_dead', 'zombie_lineup_crawl', 'zombie_scene_crowd', 'zombie_scene_dusk', 'zombie_scene_night', 'zombie_scene_face', 'zombie_lod', 'zombie_lod_side'];
 // An open paved strip (road, parking lot) so nothing stands in a flower bed or behind a tree:
 // the nearest spot with (2*half+1) m x len m of pavement and no furniture ahead, in one of the
 // four directions, preferring to look away from the sun so zombies are lit from the front.
@@ -344,14 +344,17 @@ window.charView = async (name) => {
     // us, ~4.5 m out (or 25 m for _far), idling in place, compared with the UltiCa sprite
     // sheets in docs/screenshots/zombies/. _windup freezes a few telegraphs mid-pose.
     const rows = window.zombieLineups ?? {
+      zombie_lineup_animals: ['mon_dog', 'mon_cat', 'mon_wolf'].flatMap(id => [id, id, id]),
+      zombie_lineup_specials: ['mon_zombie_cop', 'mon_skeleton', 'mon_zombie_brute'].flatMap(id => [id, id, id]),
+      zombie_lineup_bugs: ['mon_ant_soldier', 'mon_wasp', 'mon_spider_wolf_giant'].flatMap(id => [id, id, id]),
       zombie_lineup_a: ['mon_zombie', 'mon_zombie_fat', 'mon_zombie_tough', 'mon_zombie_child', 'mon_zombie_brainless', 'mon_zombie_rot', 'mon_zombie_acidic', 'mon_zombie_cop', 'mon_zombie_soldier'],
       zombie_lineup_b: ['mon_zombie_swat', 'mon_zombie_hazmat', 'mon_zombie_fireman', 'mon_zombie_static', 'mon_zombie_runner', 'mon_feral_human_pipe', 'mon_skeleton', 'mon_zombie_thorny', 'mon_zombie_necro'],
       zombie_lineup_c: ['mon_boomer', 'mon_boomer_huge', 'mon_zombie_brute', 'mon_zombie_shrieker', 'mon_zombie_spitter', 'mon_zombie_electric', 'mon_zombie_smoker', 'mon_zombie_grabber', 'mon_zombie_corrosive'],
       zombie_lineup_d: ['mon_zombie_master', 'mon_skeleton_brute', 'mon_zombie_screecher', 'mon_zombie_gasbag', 'mon_zombie_brute_shocker', 'mon_zombie_survivor', 'mon_zombie_bio_op', 'mon_zombie_predator', 'mon_zombie_hulk'],
       zombie_lineup_far: ['mon_zombie', 'mon_boomer', 'mon_zombie_brute', 'mon_zombie_hulk', 'mon_zombie_shrieker', 'mon_zombie_spitter', 'mon_zombie_electric', 'mon_zombie_necro', 'mon_skeleton', 'mon_zombie_cop', 'mon_zombie_child', 'mon_zombie_runner'],
       zombie_lineup_windup: ['mon_zombie', 'mon_zombie', 'mon_zombie_brute', 'mon_zombie_hunter', 'mon_zombie_hunter', 'mon_zombie_hunter'],
-      // close up: individuals of one type differ (rags, a torn-off forearm, a dangling arm)
-      zombie_lineup_close: ['mon_zombie', 'mon_zombie', 'mon_zombie', 'mon_zombie', 'mon_zombie'],
+      // One of each civilian build in Mixed.
+      zombie_lineup_close: ['mon_zombie', 'mon_zombie', 'mon_zombie'],
       // hostile, shambling toward the camera from 9-15 m (caught mid-stride)
       zombie_lineup_walk: ['mon_zombie', 'mon_zombie_fat', 'mon_zombie_brute', 'mon_zombie_runner', 'mon_boomer', 'mon_zombie', 'mon_zombie_shrieker', 'mon_zombie_cop', 'mon_zombie_hulk'],
       // bodies: the same row killed where it stood
@@ -365,7 +368,8 @@ window.charView = async (name) => {
     const windup = name === 'zombie_lineup_windup';
     const close = name === 'zombie_lineup_close';
     const walking = name === 'zombie_lineup_walk', dead = name === 'zombie_lineup_dead';
-    const dist = far ? 25 : windup ? 4 : close ? 2.6 : walking ? 12 : dead ? 4 : 4.5;
+    const triplets = ['zombie_lineup_animals', 'zombie_lineup_bugs', 'zombie_lineup_specials'].includes(name);
+    const dist = triplets ? 7 : far ? 25 : windup ? 4 : close ? 2.6 : walking ? 12 : dead ? 4 : 4.5;
     const gap = far ? 2 : windup || dead ? 1.6 : 1;
     // windup: front, 3/4, broadside heavy, broadside crouch (leap), front crouch, broadside
     // lunge-grab (the strike after a leap); the rows stand at three-quarters like the sprites
@@ -387,7 +391,7 @@ window.charView = async (name) => {
       mm.facing = yaw + ((facing ? facing[i] : far ? 160 + ((i * 37) % 40) : rowDeg) * Math.PI) / 180;
       return uid;
     });
-    c.look(yaw * 180 / Math.PI, far ? -1 : dead ? -22 : -6);
+    c.look(yaw * 180 / Math.PI, far ? -1 : dead ? -22 : ['zombie_lineup_animals', 'zombie_lineup_bugs'].includes(name) ? -14 : -6);
     c.settle();
     if (walking) {
       // let them come: the real AI and the real walk cycle

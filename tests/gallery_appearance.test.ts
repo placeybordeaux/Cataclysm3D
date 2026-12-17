@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { DebugApi } from '../src/debug';
 import { withSceneAppearance } from '../src/gallery/appearance';
-import { appearanceSeed } from '../src/render/appearanceSeed';
+import { appearanceSeed, seedOf } from '../src/render/appearanceSeed';
 
 it('replays cosmetic variants without replaying gameplay identity and restores spawn APIs after failure', async () => {
   let nextUid = 0;
@@ -24,4 +24,18 @@ it('replays cosmetic variants without replaying gameplay identity and restores s
   expect(api.spawnNpc).toBe(spawnNpc);
   api.spawnMonster();
   expect(appearanceSeed(monsters.at(-1)!)).toBe(monsters.at(-1)!.uid);
+});
+
+it('shows every build in each comparison triplet regardless of world seed', async () => {
+  for (const seed of [1, 719, 0xffffffff]) {
+    const all: { uid: number }[] = [];
+    const api = {
+      game: { seed }, monsterSystem: { all },
+      spawnMonster: () => all.push({ uid: all.length + 1 }),
+    } as unknown as DebugApi;
+    await withSceneAppearance(api, 'variants_animals', async () => {
+      for (let i = 0; i < 9; i++) api.spawnMonster();
+    });
+    expect(all.map(m => Math.floor(seedOf(appearanceSeed(m)) * 3))).toEqual([0, 1, 2, 0, 1, 2, 0, 1, 2]);
+  }
 });

@@ -112,9 +112,37 @@ describe('zombie families from BN data (zombieFamily.ts)', () => {
 
 describe('zombie bodies (zombie.ts)', () => {
   const zombies = Object.values(MON).filter((m) => bodyShapeOf(like(m)).zlook);
-  it('builds every BN zombie in both styles and every variant: person parts first, parents ordered, finite in every pose', () => {
+  it('mixes three distinct, repeatable walkers without replacing special models', () => {
+    const mixed = (id: string) => [0, 1, 2].map(variant => makeRig(bodyShapeOf(like(MON[id])), { zstyle: 'mixed', variant }));
+    expect(mixed('mon_zombie').map(r => r.meshModel)).toEqual(['rake', 'mantle', 'maw']);
+    for (const [id, model] of [['mon_skeleton', 'skeleton'], ['mon_zombie_cop', 'cop'], ['mon_zombie_brute', 'brute']]) {
+      expect(mixed(id).map(r => r.meshModel)).toEqual([model, model, model]);
+    }
+    for (const id of ['mon_dog', 'mon_cat', 'mon_ant', 'mon_wasp', 'mon_rattlesnake', 'mon_blob', 'mon_triffid', 'mon_turret', 'mon_zombie_brute']) {
+      const rigs = mixed(id);
+      expect(new Set(rigs.map(r => JSON.stringify(r.parts.map(p => p.size)))).size, id).toBe(3);
+      expect(mixed(id)[1].parts).toEqual(rigs[1].parts);
+      for (const r of rigs) {
+        expect(r.parts.map(p => p.parent)).toEqual(rigs[0].parts.map(p => p.parent));
+        expect(Array.from(built(r, { gait: 1, phase: 0.3 }).mats).every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+  it('changes civilian walkers while preserving skeletons, uniforms and evolved bodies', () => {
+    for (const zstyle of ['rake', 'mantle', 'maw'] as const) {
+      const { parts, meshModel } = makeRig(bodyShapeOf(like(MON.mon_zombie)), { zstyle });
+      expect(meshModel).toBe(zstyle);
+      for (const p of parts.slice(0, 16)) expect(p.mesh).toBe(`${zstyle}/${p.name}`);
+      expect(parts.some(p => p.src.zr === 'bone')).toBe(false);
+      for (const id of ['mon_skeleton', 'mon_zombie_cop', 'mon_zombie_shrieker', 'mon_zombie_brute']) {
+        const sh = bodyShapeOf(like(MON[id]));
+        expect(makeRig(sh, { zstyle }).parts).toEqual(makeRig(sh, { zstyle: 'sprite3d' }).parts);
+      }
+    }
+  });
+  it('builds every BN zombie in procedural styles and every variant: person parts first, parents ordered, finite in every pose', () => {
     const poses: Partial<PoseIn>[] = [{}, { gait: 1, phase: 0.35, t: 1.3 }, { gait: 2, phase: 0.6 }, { windup: 0.7 }, { windup: 0.8, windKind: 'heavy' }, { windup: 1, windKind: 'leap' }, { strike: 1, windKind: 'leap' }, { strike: 1 }, { flinch: 1 }, { down: 1 }, { dead: true }];
-    for (const m of zombies) for (const zstyle of ['shamble', 'caricature'] as const) for (let v = 0; v < ZVARIANTS; v++) {
+    for (const m of zombies) for (const zstyle of ['mixed', 'shamble', 'caricature', 'rake', 'mantle', 'maw'] as const) for (let v = 0; v < ZVARIANTS; v++) {
       const rig = makeRig(bodyShapeOf(like(m)), { zstyle, variant: v });
       const key = `${m.id} ${zstyle} ${v}`;
       expect(rig.zlook, key).toBeTruthy();

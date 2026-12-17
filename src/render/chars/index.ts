@@ -1,5 +1,5 @@
 import { storeVisualPreference, visualPreference } from '../visualPreference';
-import { ZSTYLES, type ZStyle } from './zombie';
+import { usesZombieMeshes, ZSTYLES, type ZStyle } from './zombie';
 import type { Renderer } from '../renderer';
 import type { TileFrame } from '../textureSource';
 import { CharLayer, SkinStore, charUniforms } from './charLayer';
@@ -15,7 +15,7 @@ export { ZLODS, type ZLod };
 //   ?chars=model|billboard       URL (wins for the session)
 //   Options → Creatures          persisted in localStorage
 //   cdda.chars('billboard')      debug console; cdda.chars({ fps: 12, far: [16, 45] }) tweaks
-//   ?zstyle=shamble|caricature|boxy|sprite3d, Options → Zombie bodies, cdda.chars({ zstyle })
+//   ?zstyle=mixed|shamble|caricature|boxy|sprite3d, Options → Zombie bodies, cdda.chars({ zstyle })
 //   ?zlod=off|dither|pop|flip, Options → Zombie sprite LOD, cdda.chars({ zlod, lod: {...} })
 
 export type CharMode = 'model' | 'billboard';
@@ -70,10 +70,10 @@ export const charSettings = {
   /** people's skins: styled.ts (default) or the projected sprite (?charpaint=sprite) */
   paint: visualPreference('charpaint', ['styled', 'sprite'], 'styled'),
   /**
-   * Zombie bodies (zombie.ts): 'shamble' (default: hunched, reaching, family silhouettes after
+   * Zombie bodies (zombie.ts): 'mixed' (default), 'shamble' (hunched, reaching, family silhouettes after
    * the sprites), 'caricature' (the same pushed further), 'boxy' (the round-6 person rig).
    */
-  zstyle: visualPreference<ZStyle>('zstyle', ZSTYLES, 'shamble'),
+  zstyle: visualPreference<ZStyle>('zstyle', ZSTYLES, 'mixed'),
   /** Far creatures as their 2D sprite, blending into the 3D body (spriteLod.ts); off = 3D only. */
   zlod: visualPreference<ZLod>('zlod', ZLODS, 'off'),
   listeners: [] as ((m: CharMode) => void)[],
@@ -103,7 +103,7 @@ export function setZombieStyle(z: ZStyle): Promise<void> {
   };
   // sprite3d needs its GLBs before any rig asks for a mesh; a failed load leaves the style
   // as it was and rejects (the caller / console sees why)
-  if (z === 'sprite3d' && !spriteModelsLoaded()) return loadSpriteModels().then(apply);
+  if (usesZombieMeshes(z) && !spriteModelsLoaded()) return loadSpriteModels().then(apply);
   apply();
   return Promise.resolve();
 }
