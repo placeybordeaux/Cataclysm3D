@@ -50,6 +50,7 @@ import { installStairs, installStairNpcs } from './stairs';
 import { installStairsView } from './render/stairs/install';
 import { installLoadGate } from './loadgate/install';
 import { randomTip } from './ui/tips';
+import { deviceNoticeGate } from './ui/deviceNotice';
 
 // URL params (all optional): seed=<int>, gen=world|test (default world), debug=1 (render stats overlay),
 // renderer params px/grade/tex/cam/walls (see src/render/renderer.ts), debug=atlas (sprite sheet view
@@ -72,6 +73,9 @@ async function main(): Promise<void> {
   // ?hangar: the vehicle hangar (src/hangar), old and new vehicle models side by side on the
   // flat test world; like the gallery it owns the page and never touches saves.
   const hangar = params.has('hangar');
+  // Phones and touch-only tablets: point them at a computer before the data download
+  // (src/ui/deviceNotice.ts). Dev pages skip it.
+  if (!gallery && !hangar) await deviceNoticeGate();
   // A save chosen on the previous page (title screen Load) decides the world to build.
   const pending = gallery || hangar ? null : await takePendingLoad();
   const seed = pending?.file ? pending.file.world.seed : Number(params.get('seed') ?? (gallery || hangar ? 1 : Math.floor(Math.random() * 2 ** 31)));

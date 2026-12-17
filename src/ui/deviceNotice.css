@@ -1,0 +1,26 @@
+/* Phone / touch-only notice (src/ui/deviceNotice.ts). Shown before the game boots, so it can't
+   lean on the #ui2 theme variables: plain colours matching the title screen. */
+
+#device-notice {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: radial-gradient(ellipse at 50% 40%, #1a1d24 0%, #07080b 75%);
+  font-family: 'Terminus', 'Unifont', 'DejaVu Sans Mono', monospace; color: #d8d2c4;
+}
+#device-notice .dn-card {
+  max-width: 34rem; width: 100%; padding: 20px 22px; background: rgba(10, 12, 18, .92);
+  border: 3px solid #555; box-shadow: 0 0 0 3px #000;
+}
+#device-notice h1 { margin: 0 0 12px; font-size: 1.6rem; font-weight: normal; color: #ff9696; }
+#device-notice p { margin: 0 0 12px; font-size: 1rem; line-height: 1.4; }
+#device-notice b { color: #fff; font-weight: normal; }
+#device-notice .dn-url {
+  margin: 0 0 16px; padding: 8px 10px; background: #000; border: 1px solid #333; color: #00f0ff;
+  font-size: 1.1rem; word-break: break-all; user-select: all; -webkit-user-select: all;
+}
+#device-notice .dn-actions { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+#device-notice button {
+  font: inherit; font-size: 1.1rem; min-height: 48px; padding: 8px 12px; cursor: pointer;
+  color: #d8d2c4; background: #15181f; border: 2px solid #555;
+}
+#device-notice button.dn-primary { color: #fff; background: #23406e; border-color: #6464ff; }
+#device-notice .dn-small { margin: 0; font-size: .85rem; color: #8a857a; }
