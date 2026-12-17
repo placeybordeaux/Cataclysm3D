@@ -61,6 +61,14 @@ previous scene made (planted trees, fires, loot, bodies) are rolled back
 | Vehicles | Car lineup · SUV, pickup, van · Parked cars in town · Wrecked car · Burnt-out car · Driving: cockpit · Driving: chase camera · Driving at night |
 | First person | Fists · Pistol · Rifle · Shotgun · Baseball bat · Fire axe · Longbow, drawn |
 
+Open [the civilian lineup](http://localhost:5173/?gallery&scene=zclose&zstyle=mixed) and press **F** to animate. Under **Characters → Zombie bodies**, compare Rake’s uneven reach, Drifter’s open jacket and swept-back hair, and Maw’s two-handed bite. These three use the sprite 3D models for specials and uniformed zombies. Drifter keeps the URL key `mantle`. In play, use **Options → World → Zombie bodies** with 3D creatures enabled.
+
+**Mixed** is the default for new preferences. Each creature keeps its build using its appearance seed. The gallery places the three builds together in [animals](http://localhost:5173/?gallery&scene=variants_animals&zstyle=mixed), [insects and spiders](http://localhost:5173/?gallery&scene=variants_bugs&zstyle=mixed), and [special zombies](http://localhost:5173/?gallery&scene=variants_specials&zstyle=mixed). The other styles still let you inspect a single walker design.
+
+Gallery screenshots show [walkers](screenshots/sprite3d/ingame/mixed_walkers.jpg), [specials](screenshots/sprite3d/ingame/mixed_specials.jpg), [insects and spiders](screenshots/sprite3d/ingame/mixed_bugs.jpg) and [animals](screenshots/sprite3d/ingame/mixed_animals.jpg) in the game renderer.
+
+![Blender preview of Rake, Drifter and Maw, left to right](screenshots/sprite3d/sculpts.png)
+
 The *Zombie bodies* group is for choosing that switch: the "spot the specials" crowds hide a boomer, shrieker, brute, spitter, acid zombie, necromancer and hulk among common town zombies (picked by BN `GROUP_ZOMBIE` frequency), and *Arm's length* holds a blow, a heavy blow and a lunge crouch mid-telegraph with a bat raised. Use Matrix on `Zombie bodies` across these scenes, or A/B against `Creatures: sprites` for the tileset reference. Views: `zombie_scene_*` and `zombie_lineup_*` in `tools/char-views.js`.
 
 *Sprite 3D* (`?zstyle=sprite3d`) is the Blender-built low-poly bodies (docs/SPRITE3D.md); compare it on the lineups against `Creatures: sprites`. The two *Sprite LOD* scenes stand one zombie of each modelled kind every few metres from 4 to 56 m (three-quarters toward you / broadside, the way the tileset draws them): Matrix `Zombie sprite LOD` (off / dither fade / pop / card flip) against `Zombie bodies` there. Pop and card flip only show their switch in motion (walk toward the far ones); a still shows which picture each distance gets.
@@ -83,7 +91,7 @@ All are live (no reload needed). "Proof" is the scene the automated pixel-diff c
 | Cutout mips | stable · off (v2) | Options > Cutout mips | `?cutout=` | forest | 1.7 % (mostly a motion effect) |
 | Creatures | 3D models · sprites | Options > Creatures | `?chars=` | horde | 7 % |
 | Creature paint | styled skins · projected sprite | Options > Creature paint | `?charpaint=` | npcs | 11 % |
-| Zombie bodies | shambling · exaggerated · boxy (v2) · sprite 3D (Blender) | Options > Zombie bodies | `?zstyle=` | zcrowd | — |
+| Zombie bodies | Mixed · shambling · Rake · Drifter · Maw · exaggerated · boxy (v2) · sprite 3D (Blender) | Options > Zombie bodies | `?zstyle=` | zclose | — |
 | Zombie sprite LOD | off (3D only) · dither fade · pop · card flip | Options > Zombie sprite LOD | `?zlod=` | zlod_far | not measured |
 | First-person hands | 3D · sprites | Options > First-person hands | `?viewmodel=` | fp_pistol | 11 % |
 | First-person bow | 2D art · 3D bow | Options > First-person bow | `?fpbow=` | fp_bow | 10 % |

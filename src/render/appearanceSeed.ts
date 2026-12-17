@@ -7,3 +7,9 @@ export function appearanceSeed(creature: { uid: number }): number {
 export function setAppearanceSeed(creature: object, seed: number): void {
   overrides.set(creature, seed >>> 0);
 }
+
+/** Hash a uid to 0..1 (per-creature animation offset). */
+export function seedOf(uid: number): number {
+  const x = Math.sin(uid * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}

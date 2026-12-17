@@ -164,6 +164,102 @@
     "lo": 1288
    }
   },
+  "mantle": {
+   "hi": "mantle_hi.glb",
+   "lo": "mantle.glb",
+   "monster": "mon_zombie",
+   "parts": [
+    "fArmL",
+    "fArmR",
+    "footL",
+    "footR",
+    "handL",
+    "handR",
+    "head",
+    "headJaw",
+    "hips",
+    "neck",
+    "shinL",
+    "shinR",
+    "thighL",
+    "thighR",
+    "torso",
+    "torsoBelly",
+    "torsoHump",
+    "uArmDeltL",
+    "uArmDeltR",
+    "uArmL",
+    "uArmR"
+   ],
+   "tris": {
+    "hi": 6372,
+    "lo": 1602
+   }
+  },
+  "maw": {
+   "hi": "maw_hi.glb",
+   "lo": "maw.glb",
+   "monster": "mon_zombie",
+   "parts": [
+    "fArmL",
+    "fArmR",
+    "footL",
+    "footR",
+    "handL",
+    "handR",
+    "head",
+    "headJaw",
+    "hips",
+    "neck",
+    "shinL",
+    "shinR",
+    "thighL",
+    "thighR",
+    "torso",
+    "torsoBelly",
+    "torsoHump",
+    "uArmDeltL",
+    "uArmDeltR",
+    "uArmL",
+    "uArmR"
+   ],
+   "tris": {
+    "hi": 5880,
+    "lo": 1468
+   }
+  },
+  "rake": {
+   "hi": "rake_hi.glb",
+   "lo": "rake.glb",
+   "monster": "mon_zombie",
+   "parts": [
+    "fArmL",
+    "fArmR",
+    "footL",
+    "footR",
+    "handL",
+    "handR",
+    "head",
+    "headJaw",
+    "hips",
+    "neck",
+    "shinL",
+    "shinR",
+    "thighL",
+    "thighR",
+    "torso",
+    "torsoBelly",
+    "torsoHump",
+    "uArmDeltL",
+    "uArmDeltR",
+    "uArmL",
+    "uArmR"
+   ],
+   "tris": {
+    "hi": 5832,
+    "lo": 1456
+   }
+  },
   "runner": {
    "hi": "runner_hi.glb",
    "lo": "runner.glb",

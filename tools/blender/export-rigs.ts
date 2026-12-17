@@ -16,7 +16,7 @@ import { PNG } from 'pngjs';
 import { bodyShapeOf, type MonsterLike } from '../../src/render/chars/archetype';
 import { makeRig, type PoseIn } from '../../src/render/chars/rig';
 import { CharLayer, type Skin } from '../../src/render/chars/charLayer';
-import { SPRITE_CORE_PARTS, SPRITE_MODELS, SPRITE_MODEL_GEAR, spriteModelOf, type SpriteModelId } from '../../src/render/chars/zombie';
+import { isSculpt, SPRITE_CORE_PARTS, SPRITE_MODELS, SPRITE_MODEL_GEAR, spriteModelOf, type SpriteModelId } from '../../src/render/chars/zombie';
 import { analyseSprite, type Img } from '../../src/render/chars/paint';
 import { personPalette } from '../../src/render/chars/styled';
 import { sprite3dPalette, zombiePalette } from '../../src/render/chars/zombieSkin';
@@ -25,6 +25,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 
 /** The monster each model is built after (its sprite is the reference art). */
 export const REPRESENTATIVE: Record<SpriteModelId, string> = {
+  rake: 'mon_zombie', mantle: 'mon_zombie', maw: 'mon_zombie',
   walker: 'mon_zombie', fat: 'mon_zombie_fat', brute: 'mon_zombie_brute', runner: 'mon_zombie_runner',
   cop: 'mon_zombie_cop', soldier: 'mon_zombie_soldier', boomer: 'mon_boomer', spitter: 'mon_zombie_spitter',
   child: 'mon_zombie_child', skeleton: 'mon_skeleton',
@@ -73,9 +74,9 @@ function main(): void {
     };
     const shape = bodyShapeOf(like);
     if (!shape.zlook) throw new Error(`${id}: not a zombie body`);
-    const got = spriteModelOf(shape.zlook);
+    const got = isSculpt(model) ? model : spriteModelOf(shape.zlook);
     if (got !== model) throw new Error(`${id} maps to model ${got}, not ${model}: fix REPRESENTATIVE`);
-    const rig = makeRig(shape, { zstyle: 'sprite3d', variant: 0 });
+    const rig = makeRig(shape, { zstyle: isSculpt(model) ? model : 'sprite3d', variant: 0 });
     const layer = new CharLayer(false);
     const skin: Skin = { page: 0, rects: new Int32Array(rig.parts.length * 5), refs: 0 };
     const inst = layer.add(rig, skin);

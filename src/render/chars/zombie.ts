@@ -28,14 +28,25 @@ import type { BodyShape } from './archetype';
 import { HUM, crawlPose, ease, quirk, scaleParts, setRot, type PartDef, type PoseIn, type PoseOut, type Rig } from './rig';
 import type { ZBuild, ZombieLook } from './zombieFamily';
 
-export type ZStyle = 'shamble' | 'caricature' | 'boxy' | 'sprite3d';
-export const ZSTYLES: readonly ZStyle[] = ['shamble', 'caricature', 'boxy', 'sprite3d'];
+export const ZSTYLES = ['mixed', 'shamble', 'rake', 'mantle', 'maw', 'caricature', 'boxy', 'sprite3d'] as const;
+export type ZStyle = typeof ZSTYLES[number];
+export const ZSTYLE_LABELS: Record<ZStyle, string> = {
+  mixed: 'Mixed', shamble: 'shambling', rake: 'Rake', mantle: 'Drifter', maw: 'Maw',
+  caricature: 'exaggerated', boxy: 'boxy (v2)', sprite3d: 'sprite 3D',
+};
 
 // ------------------------------------------------------------------ sprite3d mesh contract
 
 /** The Blender-built zombie models (tools/blender/zombies.py writes one GLB per id). */
-export type SpriteModelId = 'walker' | 'fat' | 'brute' | 'runner' | 'cop' | 'soldier' | 'boomer' | 'spitter' | 'child' | 'skeleton';
-export const SPRITE_MODELS: readonly SpriteModelId[] = ['walker', 'fat', 'brute', 'runner', 'cop', 'soldier', 'boomer', 'spitter', 'child', 'skeleton'];
+export const SCULPTS = ['rake', 'mantle', 'maw'] as const;
+export function isSculpt(style: string): style is typeof SCULPTS[number] {
+  return SCULPTS.some(id => id === style);
+}
+export function usesZombieMeshes(style: ZStyle): boolean {
+  return style === 'mixed' || style === 'sprite3d' || isSculpt(style);
+}
+export type SpriteModelId = typeof SCULPTS[number] | 'walker' | 'fat' | 'brute' | 'runner' | 'cop' | 'soldier' | 'boomer' | 'spitter' | 'child' | 'skeleton';
+export const SPRITE_MODELS: readonly SpriteModelId[] = [...SCULPTS, 'walker', 'fat', 'brute', 'runner', 'cop', 'soldier', 'boomer', 'spitter', 'child', 'skeleton'];
 
 /**
  * Parts every model draws as a mesh (the 16 person parts and the silhouette pieces every zombie
@@ -48,6 +59,7 @@ export const SPRITE_CORE_PARTS: readonly string[] = [
 ];
 /** Gear parts a model draws as meshes too (the rest keep their painted unit shape). */
 export const SPRITE_MODEL_GEAR: Record<SpriteModelId, readonly string[]> = {
+  rake: [], mantle: [], maw: [],
   walker: [], fat: [], brute: [], runner: [], boomer: [], child: [],
   // every acid sac zombie.ts can grow (corrosive: all eight) and the drool
   spitter: ['sac0', 'sac1', 'sac2', 'sac3', 'sac4', 'uArmSac5', 'thighSac6', 'sac7', 'fxDrool'],
@@ -144,6 +156,38 @@ export function buildOf(look: ZombieLook, style: Exclude<ZStyle, 'boxy'>): Build
   if (look.build === 'bloated') (b.belly = 0.3 + 1.15 * look.degree, b.legLen = 0.95 - 0.2 * look.degree, b.neck = 0.6 - 0.5 * look.degree);
   if (look.bone) for (const k of ['arm', 'fore', 'leg'] as const) b[k] *= 0.62;
   if (look.bone) (b.girth *= 0.85, b.chestD *= 0.8, b.belly = 0);
+  if (isSculpt(style)) {
+    // Chunky hands and short legs keep the reach readable at tile scale.
+    b.head *= style === 'maw' ? 1.45 : 1.32;
+    b.fist *= 1.27;
+    b.legLen *= style === 'rake' ? 0.97 : 0.9;
+    b.leg *= 1.08;
+    b.stride = 0.26;
+  }
+  if (style === 'rake') {
+    b.girth *= 0.93;
+    b.armLen *= 1.15;
+    b.neck *= 1.18;
+    b.hunch *= 0.82;
+    b.wrist -= 0.2;
+    b.armOut += 0.14;
+  }
+  if (style === 'mantle') {
+    b.girth *= 1.12;
+    b.arm *= 1.22;
+    b.fore *= 1.2;
+    b.reach *= 0.82;
+    b.lurch *= 1.35;
+    b.stance += 0.11;
+  }
+  if (style === 'maw') {
+    b.hunch += 0.22;
+    b.knee += 0.19;
+    b.armOut += 0.18;
+    b.elbow += 0.16;
+    b.stance += 0.16;
+    b.reach *= 1.09;
+  }
   if (style === 'caricature') {
     for (const k of GEOM) b[k] = 1 + (b[k] - 1) * 1.7;
     b.head *= 1.15;
@@ -213,10 +257,29 @@ interface Gear {
 }
 
 export function zombieRig(sh: BodyShape, look: ZombieLook, style: Exclude<ZStyle, 'boxy'>, variant: number): Rig {
-  const sprite3d = style === 'sprite3d';
+  const mixed = style === 'mixed';
+  const v = ((variant % ZVARIANTS) + ZVARIANTS) % ZVARIANTS;
+  if (mixed) style = SCULPTS[v];
+  // Civilian outfits must never overwrite a uniform, skeleton or evolved body.
+  if (isSculpt(style) && (look.family !== 'walker' || look.gear !== 'none' || look.bone || !look.undead)) style = 'sprite3d';
+  const sprite3d = usesZombieMeshes(style);
   const H = HUM;
   const B = buildOf(look, style);
-  const v = ((variant % ZVARIANTS) + ZVARIANTS) % ZVARIANTS;
+  // Keep the special's own mesh and gear. One build leads with the shoulders,
+  // another is narrow and stooped. Geometry and pose use the same measurements.
+  if (mixed && style === 'sprite3d') {
+    const build = v - 1;
+    B.girth *= 1 + build * 0.13;
+    B.shoulder *= 1 + build * 0.22;
+    B.fore *= 1 + build * 0.17;
+    B.stance += build * 0.055;
+    B.hunch -= build * 0.13;
+    B.armOut += build * 0.09;
+    B.lurch *= 1 + build * 0.24;
+    if (look.bone) B.hump *= 1 + build * 0.42;
+    if (B.belly) B.belly *= 1 + build * 0.16;
+    if (look.build === 'runner' || look.build === 'grabber') B.armLen *= 1 - build * 0.12;
+  }
   // individuals of one type differ a little in size, as well as in what is torn off
   const jitter = [1, 0.97, 1.03][v];
   const s = sh.scale * B.height * jitter;
@@ -231,12 +294,12 @@ export function zombieRig(sh: BodyShape, look: ZombieLook, style: Exclude<ZStyle
   const upperArm = 0.3 * B.armLen, foreArm = 0.26 * B.armLen;
   const legW = 0.15 * B.leg, legD = 0.16 * B.leg;
   // (a ball-shaped skull loses its corners: a little bigger than the person rig's box head)
-  const headW = 0.21 * B.head, headD = 0.23 * B.head, craniumH = 0.185 * B.head, jawH = 0.08 * B.head;
+  const headW = 0.21 * B.head, headD = 0.23 * B.head, craniumH = 0.185 * B.head, jawH = (style === 'maw' ? 0.092 : 0.08) * B.head;
   const neckL = 0.08 * B.neck;
   const hipX = 0.09 * Math.min(B.girth, 1.4);
   const delt = armW * 1.25 * (0.75 + 0.25 * B.shoulder);
   const shoulderX = torsoW / 2 + armW / 2 - 0.015 + (B.shoulder - 1) * 0.04;
-  const stump = v === 1 && (look.build === 'walker' || look.build === 'fat' || look.build === 'runner' || look.build === 'grabber' || look.build === 'child');
+  const stump = !(mixed && isSculpt(style)) && v === 1 && (look.build === 'walker' || look.build === 'fat' || look.build === 'runner' || look.build === 'grabber' || look.build === 'child');
   const hulkArms = look.build === 'hulk' || look.build === 'brute';
   const skin = (region: PartDef['src']['region'], extra: Partial<PartDef['src']> = {}): PartDef['src'] => ({ region, ...extra });
 
@@ -448,7 +511,7 @@ export function zombieRig(sh: BodyShape, look: ZombieLook, style: Exclude<ZStyle
 
   let meshModel: SpriteModelId | undefined;
   if (sprite3d) {
-    meshModel = spriteModelOf(look);
+    meshModel = isSculpt(style) ? style : spriteModelOf(look);
     const want = new Set([...SPRITE_CORE_PARTS, ...SPRITE_MODEL_GEAR[meshModel]]);
     for (const p of parts) {
       // a torn-off forearm's bloody stump keeps its painted shape (it is not a hand)
@@ -480,6 +543,26 @@ export function zombieRig(sh: BodyShape, look: ZombieLook, style: Exclude<ZStyle
         return;
       }
       const st = baseState(p);
+      if (mixed && style === 'sprite3d') {
+        if (v === 0) { st.armL *= 0.38; st.headRoll -= 0.24; }
+        if (v === 2) { st.elbR += 0.38; st.twist += 0.2; }
+      }
+      if (style === 'rake') {
+        st.armL *= 0.22;
+        st.armR += 0.24;
+        st.headRoll += 0.28;
+      }
+      if (style === 'mantle') {
+        st.roll += 0.16;
+        st.armR *= 0.48;
+        st.elbL += 0.55;
+      }
+      if (style === 'maw') {
+        const snap = Math.max(0, sin(p.t * 3 + p.seed)) ** 6;
+        st.jaw += 0.43 - 0.38 * snap;
+        st.head -= 0.18 * snap;
+        st.lean += 0.1 * snap;
+      }
       walk(p, o, st);
       telegraph(p, st);
       apply(o, st);

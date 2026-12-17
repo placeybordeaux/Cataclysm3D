@@ -19,6 +19,7 @@ import { CRAWL_HEIGHT, type CrawlPlan } from '../../game/crawl';
 import { ridePose, type HumanDims, type RideIn } from './ridePose';
 import type { Shape } from './shapes';
 import type { ZombieLook } from './zombieFamily';
+import { varyCreature } from './creatureVariants';
 import { zombieRig, type ZStyle } from './zombie';
 
 export type Proj = 'front' | 'side';
@@ -1118,9 +1119,17 @@ function lump(sh: BodyShape): Rig {
  * round-6 person rig; `variant` picks one of a zombie type's torn/asymmetric individuals.
  */
 export function makeRig(sh: BodyShape, opts: { turret?: boolean; held?: HeldBuild; zstyle?: ZStyle; variant?: number } = {}): Rig {
+  if (sh.arch === 'humanoid' && sh.zlook && opts.zstyle !== 'boxy' && !sh.weapon) {
+    return zombieRig(sh, sh.zlook, opts.zstyle ?? 'shamble', opts.variant ?? 0);
+  }
+  const rig = baseRig(sh, opts);
+  if (opts.zstyle === 'mixed' && !opts.held) varyCreature(rig, opts.variant ?? 0);
+  return rig;
+}
+
+function baseRig(sh: BodyShape, opts: { turret?: boolean; held?: HeldBuild }): Rig {
   switch (sh.arch) {
     case 'humanoid':
-      if (sh.zlook && (opts.zstyle ?? 'shamble') !== 'boxy' && !sh.weapon) return zombieRig(sh, sh.zlook, opts.zstyle === 'caricature' || opts.zstyle === 'sprite3d' ? opts.zstyle : 'shamble', opts.variant ?? 0);
       return humanoid(sh, opts.held);
     case 'quadruped': return quadruped(sh, false);
     case 'critter': return quadruped(sh, true);

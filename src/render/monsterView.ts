@@ -1,4 +1,4 @@
-import { appearanceSeed } from './appearanceSeed';
+import { appearanceSeed, seedOf } from './appearanceSeed';
 import type { Game, GameSystem } from '../game/game';
 import { monsterSize, type Monster } from '../game/monster';
 import type { CorpseRecord, MonsterSystem } from '../game/monai';
@@ -213,12 +213,6 @@ const KICK_TIME = 0.3;
 function toFrame(r: FrameRef, flip = false): TileFrame {
   const uv: [number, number, number, number] = flip ? [r.uv.u1, r.uv.v0, r.uv.u0, r.uv.v1] : [r.uv.u0, r.uv.v0, r.uv.u1, r.uv.v1];
   return { texture: r.texture, uv, w: r.w, h: r.h, ppm: 32 };
-}
-
-/** Hash a uid to 0..1 (per-creature animation offset). */
-function seedOf(uid: number): number {
-  const x = Math.sin(uid * 12.9898 + 78.233) * 43758.5453;
-  return x - Math.floor(x);
 }
 
 /** Per-frame time for creating monster visuals beyond 20 m (see update). */

@@ -1,6 +1,6 @@
 import { hashSeed, hashString } from '../core/rng';
 import type { DebugApi } from '../debug';
-import { setAppearanceSeed } from '../render/appearanceSeed';
+import { seedOf, setAppearanceSeed } from '../render/appearanceSeed';
 
 /** Stable variants per world, scene and spawn order; leave gameplay UIDs untouched. */
 export async function withSceneAppearance<T>(api: DebugApi, scene: string, run: () => Promise<T>): Promise<T> {
@@ -10,7 +10,15 @@ export async function withSceneAppearance<T>(api: DebugApi, scene: string, run: 
   api.spawnMonster = (...args: unknown[]) => {
     const uid = oldMonster(...args);
     const m = api.monsterSystem?.all.find((c: { uid: number }) => c.uid === uid);
-    if (m) setAppearanceSeed(m, hashSeed(api.game.seed, hashString(scene), 0x6d6f6e, monsterIndex++));
+    if (m) {
+      const index = monsterIndex++;
+      let seed = hashSeed(api.game.seed, hashString(scene), 0x6d6f6e, index);
+      // Comparison rows show all three builds even when the world seed changes.
+      if (scene === 'zclose' || scene.startsWith('variants_')) {
+        while (Math.floor(seedOf(seed) * 3) !== index % 3) seed = (seed + 1) >>> 0;
+      }
+      setAppearanceSeed(m, seed);
+    }
     return uid;
   };
   api.spawnNpc = (...args: unknown[]) => {
